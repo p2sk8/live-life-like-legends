@@ -1,3 +1,4 @@
+// Creature editor: bones, parts, mirroring, snapping, limb joints, undo.
 import * as THREE from 'three';
 import { inst, makeGroup, place, syncParts } from './assembly';
 import { SFX } from './audio';
@@ -10,13 +11,12 @@ import { R, camera, cre, cv, dish, partsGroup, scene } from './scene';
 import { game } from './state';
 import { stopSwim } from './swim';
 import { hideTip, queueThumbs, renderStats, setHint, showTip, syncInputs, toast } from './ui';
-import { $, PI, UP, V, clamp } from './util';
+import { $, PI, UP, V, clamp, discard, keep } from './util';
 
 export const edLegs = new THREE.Group(); scene.add(edLegs);
-export let edSelPrev = null;
 export let edWalker = null, edGroundY = -1.54;
 export function clearEdLegs(){
-  for(const o of edLegs.children.slice() as any[]) edLegs.remove(o);
+  for(const o of edLegs.children.slice() as any[]) discard(o);
   partsGroup.traverse((o: any) => { if(o.userData.isLeg || o.userData.isArm) o.visible = true; });
   edWalker = null;
 }
@@ -25,7 +25,6 @@ export function rebuildEdLegs(){
   const y0 = cre.position.y; cre.position.y = 0; cre.updateMatrixWorld(true);
   // the body stays put on its dish; legs stretch or shrink to reach it
   edGroundY = -STAND_H; dish.position.y = 0;
-  const sp = C.parts.find(x => x.id===game.selected);
   const w = makeWalker(cre, {parent:edLegs, ground:() => edGroundY, legsOnly:true, H:STAND_H});
   cre.position.y = y0;
   if(w.legs.length) edWalker = w;
@@ -105,7 +104,7 @@ export function setPlacing(type?){
   for(const g of [ghost, ghostTwin]){ g.traverse((o: any) => { o.raycast = () => {}; if(o.material){ o.material = o.material.clone(); o.material.transparent = true; o.material.opacity = 0.55; } }); g.visible = false; partsGroup.add(g); }
   setHint(`Click on the cell to place a ${PARTS[type].name.toLowerCase()} · Shift-click to keep placing · Right-click or Esc to cancel`);
 }
-export function clearGhost(){ for(const g of [ghost, ghostTwin]) if(g) partsGroup.remove(g); ghost = ghostTwin = null; }
+export function clearGhost(){ discard(ghost); discard(ghostTwin); ghost = ghostTwin = null; }
 export const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 export function setNdc(e){ ndc.set(e.clientX/innerWidth*2-1, -(e.clientY/innerHeight)*2+1); ray.setFromCamera(ndc, camera); }
 // surface hit -> (u, th) from the grid coordinates of the hit triangle
@@ -144,9 +143,9 @@ export function floatPart(d){
 
 // ---------- limb joints: gold handles on the selected leg or arm ----------
 export const jointViz = new THREE.Group(); scene.add(jointViz);
-export const jGeo = new THREE.SphereGeometry(0.085,16,12);
+export const jGeo = keep(new THREE.SphereGeometry(0.085,16,12));
 export let jHandles = [], hoverJoint = null;
-export function rebuildPart(id){ const v = inst.get(id); if(v){ partsGroup.remove(v.main); if(v.twin) partsGroup.remove(v.twin); inst.delete(id); } syncParts(false); }
+export function rebuildPart(id){ const v = inst.get(id); if(v){ discard(v.main); discard(v.twin); inst.delete(id); } syncParts(false); }
 export function selectedLimb(){ const p = !game.swimming && !game.inMenu && C.parts.find(x => x.id===game.selected); return p && LIMB_J[p.type] ? p : null; }
 export function updateJointViz(){ try { updateJointVizInner(); } catch(err){ jointViz.visible = false; jHandles = []; console.warn(err); } }
 export function updateJointVizInner(){
@@ -171,7 +170,7 @@ export function updateJointVizInner(){
       const h = jointViz.children[n*2] as any, l = jointViz.children[n*2+1] as any;
       h.position.copy(w); h.visible = true; h.userData = {key:keys[i], twin:tw, id:p.id};
       h.material.color.setHex(hoverJoint && hoverJoint.key===keys[i] && hoverJoint.twin===tw ? 0x8ab4f8 : 0xffd25a);
-      l.geometry.setFromPoints([prev, w]); l.visible = true; prev = w;
+      const la = l.geometry.attributes.position; la.setXYZ(0, prev.x, prev.y, prev.z); la.setXYZ(1, w.x, w.y, w.z); la.needsUpdate = true; l.geometry.computeBoundingSphere(); l.visible = true; prev = w;
       jHandles.push(h); n++;
     });
   }
@@ -558,7 +557,7 @@ addEventListener('pointerup', (e: any) => {
   downAt = null;
 });
 addEventListener('keydown', (e: any) => {
-  if(e.target.tagName==='INPUT' || e.target.tagName==='TEXTAREA') return;
+  if(e.target.tagName==='INPUT' || e.target.tagName==='TEXTAREA' || e.target.tagName==='SELECT' || $('dlg').open) return;
   if(game.inMenu) return;
   if(game.swimming){ if(e.key==='Escape') stopSwim(); return; }
   if((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='z'){ e.preventDefault(); undo(); }

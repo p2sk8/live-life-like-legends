@@ -1,3 +1,4 @@
+// Two-bone IK walker for legs and arms (used on land and in the editor).
 import * as THREE from 'three';
 import { SFX } from './audio';
 import { STAND_H, groundAt, landWorld, unitCyl, unitSph } from './land';

@@ -1,3 +1,4 @@
+// Body geometry: a tube swept along a CatmullRom curve through the spine bones.
 import * as THREE from 'three';
 import { C, setC } from './creature';
 import { buildMidGuide, buildSpineViz } from './editor';

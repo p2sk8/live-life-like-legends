@@ -1,3 +1,4 @@
+// Creature data model, persistence, DNA budget, stats and random creatures.
 import * as THREE from 'three';
 import { PARTS } from './parts';
 import { PI, pick, rand, ri } from './util';

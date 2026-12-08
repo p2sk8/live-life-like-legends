@@ -1,3 +1,4 @@
+// Entry point: wires up the modules in order and runs the frame loop.
 import * as THREE from 'three';
 import { SFX } from './audio';
 import { drag, edWalker, initEditor, ndc, ray, rebuildAll, rebuildEdLegs, updateEditorOverlays, updateMarker } from './editor';
@@ -35,3 +36,5 @@ function loop(){
 ray.setFromCamera(ndc, camera);
 buildPalette(); initEditor(); initPlay(); initUI();
 setHint(); rebuildAll(true); openMenu(); loop();
+// dev-only handle for debugging in the browser console (stripped from production builds)
+if(import.meta.env.DEV) (window as any).__lll = {R, scene, game};

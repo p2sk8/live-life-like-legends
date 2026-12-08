@@ -1,3 +1,4 @@
+// DOM UI: palette, stats, tooltips, toasts, code dialog and main menu.
 import * as THREE from 'three';
 import { colors } from './assembly';
 import { SFX } from './audio';

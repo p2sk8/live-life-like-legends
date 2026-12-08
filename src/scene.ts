@@ -1,3 +1,4 @@
+// Renderer, scene, camera, lights and the editor/pool backdrops.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { PI, rand } from './util';

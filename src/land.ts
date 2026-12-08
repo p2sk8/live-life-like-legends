@@ -1,16 +1,17 @@
+// Land stage: terrain, trees and fruit, walking species, jumping and gliding.
 import * as THREE from 'three';
-import { buildCreatureMesh } from './assembly';
+import { animateNpc, buildCreatureMesh } from './assembly';
 import { SFX } from './audio';
 import { bodyMesh } from './body';
-import { C, calcStats, persist, randomCreature, statsOf } from './creature';
+import { C, calcStats, randomCreature, statsOf } from './creature';
 import { clearEdLegs, marker, renderSel, setPlacing, spineViz } from './editor';
 import { mesh } from './parts';
 import { makeWalker, strikeAt, updateWalker } from './rig';
 import { camera, controls, cre, dish, partsGroup, pool, scene } from './scene';
 import { game } from './state';
-import { W, earn, hurt, keys, meatGeo, meatMat, stopSwim, tp } from './swim';
+import { W, earn, hurt, keys, meatGeo, meatMat, playerDied, stopSwim, tp } from './swim';
 import { hideTip, toast } from './ui';
-import { $, PI, V, angTo, clamp, rand, ri } from './util';
+import { $, PI, V, angTo, clamp, discard, keep, rand, ri } from './util';
 
 // =====================================================================
 // LAND STAGE: terrain, trees and fruit, land species, procedural IK legs
@@ -20,8 +21,8 @@ export const LD: any = {food:[], npcs:[], walker:null, pos:new V(), vel:new V(),
 export const WATER_Y = -1.7, LBOUND = 140, STAND_H = 1.54;
 export const landH = (x,z) => Math.sin(x*0.045)*2.6 + Math.cos(z*0.05)*2.4 + Math.sin((x+z)*0.11)*0.9 + Math.cos(x*0.13 - z*0.09)*0.6;
 export const groundAt = (x,z) => Math.max(landH(x,z), WATER_Y - 0.6);
-export const fruitGeo = new THREE.SphereGeometry(0.22,12,10), fruitMat = new THREE.MeshStandardMaterial({color:0xff7a3a, emissive:0x3a1200, roughness:0.4});
-export const unitCyl = new THREE.CylinderGeometry(1,1,1,10), unitSph = new THREE.SphereGeometry(1,12,10);
+export const fruitGeo = keep(new THREE.SphereGeometry(0.22,12,10)), fruitMat = keep(new THREE.MeshStandardMaterial({color:0xff7a3a, emissive:0x3a1200, roughness:0.4}));
+export const unitCyl = keep(new THREE.CylinderGeometry(1,1,1,10)), unitSph = keep(new THREE.SphereGeometry(1,12,10));
 export function landPoint(minD, maxD){
   for(let i=0;i<400;i++){ const a = rand(0,2*PI), d = rand(minD,maxD), x = Math.cos(a)*d, z = Math.sin(a)*d; if(landH(x,z) > WATER_Y + 0.6) return new V(x,0,z); }
   return new V(0,0,0);
@@ -75,8 +76,8 @@ export function buildLand(){
   W.hp = 100; W.hurtT = 9; W.earned = 0; W.atkCd = 0; $('swimDna').textContent = 0;
 }
 export function spawnLandNpc(sp, n){
-  if(n.root){ landWorld.remove(n.root); n.root.traverse((x: any) => { if(x.geometry) x.geometry.dispose(); if(x.material) x.material.dispose(); }); }
-  if(n.walker) for(const l of [...n.walker.legs, ...n.walker.arms]) for(const k in l.m){ landWorld.remove(l.m[k]); }
+  discard(n.root);
+  if(n.walker) for(const l of [...n.walker.legs, ...n.walker.arms]) for(const k in l.m) discard(l.m[k]);
   const root = buildCreatureMesh(sp.data), sc = rand(sp.size[0], sp.size[1]);
   root.scale.setScalar(sc); landWorld.add(root);
   const home = n.home || landPoint(25, LBOUND-25), p = home.clone().add(new V(rand(-8,8),0,rand(-8,8)));
@@ -88,7 +89,7 @@ export function spawnLandNpc(sp, n){
   return n;
 }
 export function clearLand(){
-  for(const o of landWorld.children.slice() as any[]){ landWorld.remove(o); }
+  for(const o of landWorld.children.slice() as any[]) discard(o);
   LD.food = []; LD.npcs = [];
   // bring back the editor pose of the player's legs
   partsGroup.traverse((o: any) => { if(o.userData.isLeg || o.userData.isArm) o.visible = true; });
@@ -119,7 +120,6 @@ export function updateLand(dt){
   const {s} = calcStats(), mst = statsOf(C.parts), w = LD.walker, hasLegs = w.legs.length > 0;
   let maxSp = hasLegs ? 4 + s.Walk*0.9 + s.Agility*0.25 : 1.4;
   if(keys.shift && hasLegs) maxSp *= 1.6; // sprint
-  const ground = groundAt(LD.pos.x, LD.pos.z);
   if(landH(LD.pos.x, LD.pos.z) < WATER_Y) maxSp *= 0.55;
   // movement relative to the camera (horizontal)
   const f = (keys.w||keys.arrowup?1:0) - (keys.s||keys.arrowdown?1:0), r = (keys.d||keys.arrowright?1:0) - (keys.a||keys.arrowleft?1:0);
@@ -136,7 +136,7 @@ export function updateLand(dt){
   // jump + gravity
   const g2 = groundAt(LD.pos.x, LD.pos.z) + LD.H;
   if(keys[' '] && LD.grounded){ LD.vy = 6.5; LD.grounded = false; SFX.jump(); }
-  const glide = statsOf(C.parts).glide;
+  const glide = mst.glide;
   LD.vy -= 20*dt;
   if(glide && !LD.grounded && keys[' '] && LD.vy < -1.5){ LD.vy = Math.max(LD.vy, -1.5 - 1/glide); LD.gliding = true; } else LD.gliding = false;
   LD.y += LD.vy*dt;
@@ -208,15 +208,11 @@ export function updateLandLife(dt, mst, s){
     const lift = updateWalker(n.walker, n.vel, dt, false, false);
     n.root.position.y += lift*0.03 - 0.02;
     const c = n.c; c.t = game.time; c.dt = dt; c.land = true; c.air = false; c.swim = Math.min(1, v/n.speed); c.ph += dt*(1 + c.swim*1.3); c.look.set(P.x, LD.y, P.z);
-    n.root.traverse((o: any) => { if(o.userData.anim) o.userData.anim(c); });
-    n.flash -= dt; const on = n.flash > 0;
-    for(const m of n.root.userData.mats) if(m.emissive && !m.userData.glow) m.emissive.setHex(on ? 0x8a1010 : 0x000000);
+    animateNpc(n, dt);
   }
   W.hurtT += dt; if(W.hurtT > 3) W.hp = Math.min(100, W.hp + 4*dt);
   if(W.hp <= 0){
-    const lost = Math.min(W.earned, 15); W.earned -= lost; C.earned = Math.max(0, (C.earned||0) - lost); $('swimDna').textContent = W.earned; persist();
-    W.hp = 100; LD.pos.copy(LD.spawn); LD.vel.set(0,0,0); LD.y = groundAt(LD.pos.x, LD.pos.z) + LD.H + 1; SFX.death();
-    toast(lost ? `You were eaten! Lost ${lost} DNA` : 'You were eaten!');
+    playerDied(); LD.pos.copy(LD.spawn); LD.vel.set(0,0,0); LD.y = groundAt(LD.pos.x, LD.pos.z) + LD.H + 1;
   }
   $('swimHp').style.width = Math.max(0, W.hp) + '%';
 }

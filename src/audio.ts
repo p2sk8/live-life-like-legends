@@ -1,3 +1,4 @@
+// Synthesized sound effects (Web Audio, no files).
 import { rand } from './util';
 
 // ---------- sound: everything is synthesized with Web Audio, no files ----------

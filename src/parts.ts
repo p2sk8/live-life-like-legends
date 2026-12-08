@@ -1,3 +1,4 @@
+// Part library: every part's mesh builder and procedural animation.
 import * as THREE from 'three';
 import { game } from './state';
 import { PI, UP, V, clamp, rand } from './util';

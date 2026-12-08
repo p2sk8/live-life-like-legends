@@ -1,23 +1,24 @@
+// Attaches parts to bodies by surface coordinates and builds whole creature meshes.
 import * as THREE from 'three';
 import { XA, frame, makeBodyGeo, withCreature } from './body';
 import { C } from './creature';
 import { PARTS, mesh } from './parts';
 import { partsGroup } from './scene';
 import { game } from './state';
-import { UP, V } from './util';
+import { UP, V, discard } from './util';
 
 // ---------- part instances ----------
 export const inst = new Map(); // id -> {main, twin}
 export function colors(){ const c2 = new THREE.Color(C.body.c2), l = new THREE.Color(C.body.c1).lerp(new THREE.Color(0xffffff),0.45); return {c2, light:l}; }
 export function makeGroup(p, twin?){ const g = PARTS[p.type].build(colors(), p, twin); g.userData.partId = p.id; g.traverse((o: any) => o.userData.partId = p.id); return g; }
 export function syncParts(full){
-  if(full){ for(const v of inst.values()){ partsGroup.remove(v.main); if(v.twin) partsGroup.remove(v.twin); } inst.clear(); }
-  for(const [id,v] of inst){ if(!C.parts.find(p => p.id===id)){ partsGroup.remove(v.main); if(v.twin) partsGroup.remove(v.twin); inst.delete(id); } }
+  if(full){ for(const v of inst.values()){ discard(v.main); discard(v.twin); } inst.clear(); }
+  for(const [id,v] of inst){ if(!C.parts.find(p => p.id===id)){ discard(v.main); discard(v.twin); inst.delete(id); } }
   for(const p of C.parts){
     let v = inst.get(p.id);
     if(!v){ v = {main:makeGroup(p)}; partsGroup.add(v.main); inst.set(p.id,v); }
     if(p.sym && !v.twin){ v.twin = makeGroup(p, true); v.twin.userData.isTwin = true; v.twin.traverse((o: any) => o.userData.isTwin = true); partsGroup.add(v.twin); }
-    if(!p.sym && v.twin){ partsGroup.remove(v.twin); v.twin = null; }
+    if(!p.sym && v.twin){ discard(v.twin); v.twin = null; }
     place(v.main, p, false); if(v.twin) place(v.twin, p, true);
     v.main.userData.deco = !!p.deco; if(v.twin) v.twin.userData.deco = !!p.deco;
   }
@@ -51,9 +52,15 @@ export function buildCreatureMesh(data){
       const a = PARTS[p.type].build(colors(), p, false); place(a, p, false); a.userData.deco = !!p.deco; inner.add(a);
       if(p.sym){ const b = PARTS[p.type].build(colors(), p, true); place(b, p, true); b.userData.deco = !!p.deco; inner.add(b); }
     }
-    const mats = []; root.traverse((o: any) => { if(o.material && o.material.emissive) mats.push(o.material); });
+    const mats = [], anims = []; root.traverse((o: any) => { if(o.material && o.material.emissive) mats.push(o.material); if(o.userData.anim) anims.push(o.userData.anim); });
     root.rotation.order = 'YXZ';
-    root.userData = {radius: g.boundingSphere.radius*0.85, mats};
+    root.userData = {radius: g.boundingSphere.radius*0.85, mats, anims};
     return root;
   });
+}
+// per-frame update shared by both stages: run the part animations and the red hit flash
+export function animateNpc(n, dt){
+  for(const a of n.root.userData.anims) a(n.c);
+  n.flash -= dt; const on = n.flash > 0;
+  for(const m of n.root.userData.mats) if(m.emissive && !m.userData.glow) m.emissive.setHex(on ? 0x8a1010 : 0x000000);
 }

@@ -1,3 +1,4 @@
+// Shared mutable game state and the player animation context.
 import { V } from './util';
 
 // Cross-module mutable state. ES module bindings are read-only to importers, so state that

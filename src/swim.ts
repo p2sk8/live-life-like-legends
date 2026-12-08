@@ -1,5 +1,6 @@
+// Tide pool stage: swimming, food, NPC species, play camera and input.
 import * as THREE from 'three';
-import { buildCreatureMesh } from './assembly';
+import { animateNpc, buildCreatureMesh } from './assembly';
 import { SFX } from './audio';
 import { bodyMesh } from './body';
 import { C, calcStats, persist, randomCreature, statsOf } from './creature';
@@ -9,7 +10,7 @@ import { mesh } from './parts';
 import { camera, controls, cre, cv, dish, pool, scene } from './scene';
 import { ctx, game } from './state';
 import { renderStats, toast } from './ui';
-import { $, PI, V, clamp, rand, ri } from './util';
+import { $, PI, V, clamp, discard, keep, rand, ri } from './util';
 
 // ---------- swim test ----------
 export const sw = {pos:new V(), vel:new V(), yaw:0, look:new V(), turn:0, vy:0, pitch:0};
@@ -89,9 +90,9 @@ export function updateSwim(dt){
 // ---------- swim world: food and other species ----------
 export const world = new THREE.Group(); scene.add(world);
 export const W: any = {food:[], npcs:[], hp:100, hurtT:0, earned:0, rP:1, warnT:0};
-export const plantGeo = new THREE.IcosahedronGeometry(0.22,0), meatGeo = new THREE.DodecahedronGeometry(0.24,0);
-export const plantMat = new THREE.MeshStandardMaterial({color:0x7ee05a, emissive:0x1f5a10, roughness:0.5, flatShading:true});
-export const meatMat = new THREE.MeshStandardMaterial({color:0xd04a3a, emissive:0x3a0c06, roughness:0.5, flatShading:true});
+export const plantGeo = keep(new THREE.IcosahedronGeometry(0.22,0)), meatGeo = keep(new THREE.DodecahedronGeometry(0.24,0));
+export const plantMat = keep(new THREE.MeshStandardMaterial({color:0x7ee05a, emissive:0x1f5a10, roughness:0.5, flatShading:true}));
+export const meatMat = keep(new THREE.MeshStandardMaterial({color:0xd04a3a, emissive:0x3a0c06, roughness:0.5, flatShading:true}));
 export function randWorldPos(minD=0){
   for(;;){ const a = rand(0,2*PI), d = rand(minD,58), p = new V(Math.cos(a)*d, rand(-3.5,7), Math.sin(a)*d); if(p.distanceTo(sw.pos) > minD) return p; }
 }
@@ -130,15 +131,14 @@ export function buildWorld(){
   for(const sp of speciesList) for(let i=0;i<sp.count;i++) W.npcs.push(spawnNpc(sp, {}));
   bodyMesh.geometry.computeBoundingSphere();
   W.rP = bodyMesh.geometry.boundingSphere.radius*0.85;
-  W.hp = 100; W.hurtT = 9; W.earned = 0; $('swimDna').textContent = 0;
+  W.hp = 100; W.hurtT = 9; W.earned = 0; W.atkCd = 0; $('swimDna').textContent = 0;
 }
 export function clearWorld(){
-  for(const o of world.children.slice() as any[]){ world.remove(o); if(o.isGroup) o.traverse((x: any) => { if(x.geometry) x.geometry.dispose(); if(x.material) x.material.dispose(); }); }
+  for(const o of world.children.slice() as any[]) discard(o);
   W.food = []; W.npcs = [];
 }
 export function earn(n){ W.earned += n; C.earned = (C.earned||0) + n; $('swimDna').textContent = W.earned; persist(); }
 export function hurt(dmg){ SFX.hurt(); W.hp -= dmg; W.hurtT = 0; const h = $('hurt'); h.style.opacity = 1; setTimeout(() => h.style.opacity = 0, 150); }
-export const ups = new V();
 export function steer(n, dir, spd, dt){
   n.vel.lerp(dir.clone().multiplyScalar(spd), 1 - Math.exp(-2*dt));
   n.pos.addScaledVector(n.vel, dt);
@@ -160,7 +160,7 @@ export function updateWorld(dt){
     f.m.position.y = f.pos.y + Math.sin(game.time*1.3 + f.ph)*0.15; f.m.rotation.y += dt*0.6;
     if(f.pos.distanceTo(P) < rP + 0.35){
       const ok = f.type==='plant' ? mst.herb : mst.carn;
-      if(!ok){ if(W.warnT <= 0){ toast(f.type==='plant' ? 'You need a filter mouth to eat plants' : 'You need a jaw or proboscis to eat meat'); W.warnT = 4; SFX.nope(); } continue; }
+      if(!ok){ if(W.warnT <= 0){ toast(f.type==='plant' ? 'You need a filter mouth to eat plants' : 'You need a jaw, proboscis or sucker to eat meat'); W.warnT = 4; SFX.nope(); } continue; }
       removeFood(f); earn(f.type==='plant' ? 3 : 5); if(f.type==='plant') SFX.eatPlant(); else SFX.eatMeat(); W.hp = Math.min(100, W.hp + 6);
       if(f.type==='plant' || W.food.filter(x => x.type==='meat').length < 20) spawnFood(f.type);
     }
@@ -212,16 +212,13 @@ export function updateWorld(dt){
     }
     // procedural animation driven by the cell's own motion; eyes watch the player
     const c = n.c; c.t = game.time; c.dt = dt; c.swim = Math.min(1, v/n.speed); c.ph += dt*(1 + c.swim*1.3); c.look.copy(P);
-    n.root.traverse((o: any) => { if(o.userData.anim) o.userData.anim(c); });
-    n.flash -= dt; const on = n.flash > 0;
-    for(const m of n.root.userData.mats) if(m.emissive && !m.userData.glow) m.emissive.setHex(on ? 0x8a1010 : 0x000000);
+    animateNpc(n, dt);
   }
   W.atkCd = (W.atkCd||0) - dt;
   // health
   W.hurtT += dt; if(W.hurtT > 3) W.hp = Math.min(100, W.hp + 4*dt);
   if(W.hp <= 0){
-    const lost = Math.min(W.earned, 15); W.earned -= lost; C.earned = Math.max(0, (C.earned||0) - lost); $('swimDna').textContent = W.earned; persist();
-    W.hp = 100; sw.pos.set(0,0,0); sw.vel.set(0,0,0); SFX.death(); toast(lost ? `You were eaten! Lost ${lost} DNA` : 'You were eaten!');
+    playerDied(); sw.pos.set(0,0,0); sw.vel.set(0,0,0);
   }
   $('swimHp').style.width = Math.max(0,W.hp) + '%';
 }
@@ -231,7 +228,12 @@ export function killNpc(n, engulfed){
   if(engulfed) earn(8);
   else { earn(4); for(let i=0;i<ri(2,3);i++) spawnFood('meat', n.pos); }
 }
-export function clearNpc(n){ world.remove(n.root); n.root.traverse((x: any) => { if(x.geometry) x.geometry.dispose(); if(x.material) x.material.dispose(); }); }
+export function clearNpc(n){ discard(n.root); }
+// the player was eaten (either stage): lose up to 15 DNA from this run and heal back up; the caller respawns them
+export function playerDied(){
+  const lost = Math.min(W.earned, 15); W.earned -= lost; C.earned = Math.max(0, (C.earned||0) - lost); $('swimDna').textContent = W.earned; persist();
+  W.hp = 100; SFX.death(); toast(lost ? `You were eaten! Lost ${lost} DNA` : 'You were eaten!');
+}
 
 export function initPlay(){
 addEventListener('keydown', (e: any) => { keys[e.key.toLowerCase()] = true; if(game.swimming && (e.key.startsWith('Arrow') || e.key===' ')) e.preventDefault(); });
