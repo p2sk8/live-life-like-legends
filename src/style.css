@@ -1,0 +1,85 @@
+/* VOICE playful lab specimen. IDEA a microscope slide: the cell glows on a dark petri dish. PICTURE the living 3D cell, full bleed. COLOUR neutral graphite #121418, soft white controls, blue accent #8ab4f8, gold #ffd25a for DNA, coral #ff6b5a. TYPE Fredoka. LAYOUT palette left, body and stats right, toolbar top, the cell in the middle. */
+:root{color-scheme:dark;--bg:#121418;--glass:rgba(24,26,31,.9);--line:rgba(255,255,255,.1);--ink:#e8e9ec;--mute:#9a9ea8;--lime:#e4e6eb;--accent:#8ab4f8;--gold:#ffd25a;--coral:#ff6b5a}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:15px/1.4 "Fredoka",system-ui,sans-serif}
+canvas{display:block;touch-action:none}
+button,select,input{font:inherit;color:inherit}
+button{background:rgba(255,255,255,.08);border:1px solid var(--line);border-radius:10px;padding:8px 12px;cursor:pointer;min-height:40px}
+button:hover{background:rgba(255,255,255,.14)}
+button.on:hover,button.primary:hover{background:#fff}
+button.on,button.primary{background:var(--lime);color:#121418;border-color:var(--lime)}
+button:disabled{opacity:.35;cursor:default}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.hidden{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#top{position:fixed;top:10px;left:50%;transform:translateX(-50%);display:flex;gap:6px;align-items:center;z-index:5;background:var(--glass);border:1px solid var(--line);border-radius:14px;padding:6px;backdrop-filter:blur(6px);max-width:calc(100vw - 20px);overflow-x:auto}
+#name{background:transparent;border:0;border-bottom:1px dashed var(--line);width:130px;font-size:18px;font-weight:600;color:var(--ink);padding:4px}
+#top button{white-space:nowrap}
+.side{position:fixed;top:72px;bottom:12px;width:230px;background:var(--glass);border:1px solid var(--line);border-radius:14px;padding:12px;overflow-y:auto;z-index:4;backdrop-filter:blur(6px)}
+#left{left:12px}#right{right:12px;width:250px}
+h3{margin:10px 0 6px;font-size:13px;font-weight:500;color:var(--mute)}
+h3:first-child{margin-top:0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.pbtn{touch-action:pan-x;user-select:none;-webkit-user-select:none;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 4px;font-size:13px;line-height:1.15}
+.pbtn.dis{opacity:.38}
+.pbtn img{width:84px;height:68px;display:block;pointer-events:none}
+.pbtn{background:radial-gradient(circle at 50% 40%,rgba(255,255,255,.09),rgba(255,255,255,.03))}
+.pbtn small{color:var(--gold);font-size:12px}
+.pbtn.on small{color:#7a5a00}
+label.sl{display:block;font-size:13px;color:var(--mute);margin:6px 0 0}
+input[type=range]{width:100%;accent-color:var(--accent);height:26px;margin:0}
+.cols{display:flex;gap:8px;align-items:center}
+input[type=color]{width:44px;height:34px;border:1px solid var(--line);border-radius:8px;background:none;padding:2px}
+select{background:#1e2026;border:1px solid var(--line);border-radius:8px;padding:6px;flex:1;min-height:36px}
+.stat{display:grid;grid-template-columns:88px 1fr 28px;gap:6px;align-items:center;font-size:13px;margin:5px 0}
+.meter{height:8px;border-radius:4px;background:rgba(255,255,255,.1);overflow:hidden}.meter i{display:block;height:100%;background:var(--accent)}
+.stat b{text-align:right;font-weight:500}
+#dnaBox{font-size:20px;color:var(--gold);font-weight:600}
+#dnaBar{height:10px;border-radius:5px;background:rgba(255,255,255,.1);overflow:hidden;margin:4px 0 8px}#dnaBar i{display:block;height:100%;background:var(--gold)}
+#diet{font-size:14px;margin:6px 0}
+#sel{border-top:1px solid var(--line);margin-top:10px;padding-top:6px}
+#hint{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);font-size:13px;color:var(--mute);text-shadow:0 1px 4px #000;z-index:3;text-align:center;width:min(520px,60vw);pointer-events:none}
+#menu{position:fixed;inset:0;z-index:20;display:flex;align-items:center;padding:0 max(6vw,20px);background:linear-gradient(90deg,rgba(14,15,19,.92) 0%,rgba(14,15,19,.7) 38%,rgba(14,15,19,0) 70%)}
+#menu .mwrap{width:min(380px,100%)}
+#menu h1{font-size:clamp(40px,6vw,60px);line-height:1.02;margin:0 0 8px;font-weight:600}
+#menu .sub{color:var(--mute);margin:0 0 14px;font-size:16px}
+.minfo{font-size:14px;color:var(--gold);min-height:20px;margin-bottom:14px}
+.mbtns{display:flex;flex-direction:column;gap:8px}
+.mbtns .big{font-size:17px;padding:12px 16px;text-align:left;min-height:48px}
+#menu .how{margin-top:14px;background:var(--glass);border:1px solid var(--line);border-radius:12px;padding:10px 14px;max-height:34vh;overflow:auto}
+#menu .how p{font-size:13.5px;margin:4px 0 8px;color:var(--ink)}
+@media (max-width:600px){#menu{align-items:flex-end;padding-bottom:28px;background:linear-gradient(0deg,rgba(14,15,19,.95) 0%,rgba(14,15,19,.75) 55%,rgba(14,15,19,0) 85%)}}
+#tip{position:fixed;z-index:8;width:260px;background:rgba(24,26,31,.97);border:1px solid var(--line);border-radius:14px;padding:12px;pointer-events:none;box-shadow:0 12px 32px rgba(0,0,0,.45);opacity:0;transform:translateX(-6px);transition:opacity .12s,transform .12s}
+#tip.show{opacity:1;transform:none}
+#tip .hd{display:flex;gap:10px;align-items:center}
+#tip img{width:96px;height:78px;border-radius:10px;background:radial-gradient(circle at 50% 40%,rgba(255,255,255,.1),rgba(255,255,255,.02));flex:none}
+#tip b{font-size:17px;font-weight:600;display:block}
+#tip .cat{font-size:12px;color:var(--mute)}
+#tip .cost{color:var(--gold);font-size:13px;margin-top:2px}
+#tip p{margin:8px 0;font-size:13.5px;line-height:1.45;color:var(--ink)}
+.chips{display:flex;flex-wrap:wrap;gap:5px}
+.chip{font-size:12px;padding:3px 8px;border-radius:999px;background:rgba(138,180,248,.14);color:#c9dbff;white-space:nowrap}
+.chip.diet{background:rgba(255,210,90,.14);color:#ffe7a6}
+#tip .warn{color:var(--coral);font-size:12px;margin-top:8px}
+#tip .how{color:var(--mute);font-size:12px;margin-top:8px}
+#toast{position:fixed;top:84px;left:50%;transform:translateX(-50%);background:var(--coral);color:#1b0805;padding:8px 14px;border-radius:10px;font-weight:500;opacity:0;transition:opacity .3s;z-index:9;pointer-events:none}
+#swimUI{position:fixed;top:12px;left:12px;z-index:6;display:flex;gap:8px;align-items:center}
+#swimUI span{background:var(--glass);padding:8px 12px;border-radius:10px;font-size:13px}
+#swimUI{flex-wrap:wrap;right:12px}
+#swimDna{color:var(--gold);font-size:16px}
+.hpw{width:140px;height:8px;border-radius:4px;background:rgba(255,255,255,.12);overflow:hidden;margin-top:4px}.hpw i{display:block;height:100%;width:100%;background:var(--coral);transition:width .2s}
+#hurt{position:fixed;inset:0;pointer-events:none;background:radial-gradient(circle,transparent 55%,rgba(255,60,40,.45));opacity:0;transition:opacity .35s;z-index:5}
+dialog{background:#1e2026;color:var(--ink);border:1px solid var(--line);border-radius:14px;width:min(460px,92vw)}
+dialog textarea{width:100%;height:160px;background:#121418;color:var(--ink);border:1px solid var(--line);border-radius:8px;font:12px/1.4 ui-monospace,monospace;padding:8px}
+#drawerBtn{display:none}
+@media (max-width:760px){
+  #left{top:auto;bottom:0;left:0;right:0;width:auto;height:118px;border-radius:14px 14px 0 0;display:flex;gap:10px;overflow-x:auto;overflow-y:hidden;padding:8px}
+  #left h3{display:none}
+  #left .grid{display:flex;gap:6px}
+  #left .pbtn{min-width:78px}
+  #right{top:64px;bottom:126px;width:min(280px,88vw);transform:translateX(110%);transition:transform .25s}
+  #right.open{transform:none}
+  #drawerBtn{display:inline-block}
+  #hint{bottom:130px;width:90vw}
+  #name{width:96px}
+}

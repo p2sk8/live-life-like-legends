@@ -1,6 +1,6 @@
 # Live Life Like Legends
 
-A Spore-like 3D evolution game that runs in the browser, built with Three.js (plain JavaScript, no build step).
+A Spore-like 3D evolution game that runs in the browser, built with Three.js, TypeScript and Vite.
 
 ## Features
 - **Creature editor**: spine bones you drag to shape the body, arrows to grow/shrink the spine, drag-and-drop parts, mirror symmetry and center-line snapping, editable limb joints, undo, randomize, save/load creature code.
@@ -10,11 +10,11 @@ A Spore-like 3D evolution game that runs in the browser, built with Three.js (pl
 - Synthesized sound effects (Web Audio), main menu, hover info cards for parts.
 
 ## Run
-Open `index.html` in a browser (Three.js loads from a CDN), or serve the folder:
-
 ```
-npx serve .
+npm install
+npm run dev
 ```
+Then open the URL Vite prints. `npm run build` type-checks and builds a static site into `dist/`.
 
 ## Controls
 - **Editor**: drag parts from the left onto the cell, drag bones/joints, scroll on a part or bone to resize, drag a part off the body to remove it, Alt to place without snapping.
