@@ -1,0 +1,2137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cell Creator</title>
+<meta name="claude:search" content="A 3D cell-stage character creator in the browser. Shape a microbe's body, then click parts such as mouths, flagella, cilia, jets, spikes, poison, electric organs and eyes onto its surface, with mirror symmetry and procedural animation. Test-swim the cell in a tide pool. Spore-like cell editor built with Three.js.">
+<style>
+/* VOICE playful lab specimen. IDEA a microscope slide: the cell glows on a dark petri dish. PICTURE the living 3D cell, full bleed. COLOUR neutral graphite #121418, soft white controls, blue accent #8ab4f8, gold #ffd25a for DNA, coral #ff6b5a. TYPE Fredoka. LAYOUT palette left, body and stats right, toolbar top, the cell in the middle. */
+:root{color-scheme:dark;--bg:#121418;--glass:rgba(24,26,31,.9);--line:rgba(255,255,255,.1);--ink:#e8e9ec;--mute:#9a9ea8;--lime:#e4e6eb;--accent:#8ab4f8;--gold:#ffd25a;--coral:#ff6b5a}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:15px/1.4 "Fredoka",system-ui,sans-serif}
+canvas{display:block;touch-action:none}
+button,select,input{font:inherit;color:inherit}
+button{background:rgba(255,255,255,.08);border:1px solid var(--line);border-radius:10px;padding:8px 12px;cursor:pointer;min-height:40px}
+button:hover{background:rgba(255,255,255,.14)}
+button.on:hover,button.primary:hover{background:#fff}
+button.on,button.primary{background:var(--lime);color:#121418;border-color:var(--lime)}
+button:disabled{opacity:.35;cursor:default}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.hidden{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600&display=swap">
+</head>
+<body>
+<style>
+#top{position:fixed;top:10px;left:50%;transform:translateX(-50%);display:flex;gap:6px;align-items:center;z-index:5;background:var(--glass);border:1px solid var(--line);border-radius:14px;padding:6px;backdrop-filter:blur(6px);max-width:calc(100vw - 20px);overflow-x:auto}
+#name{background:transparent;border:0;border-bottom:1px dashed var(--line);width:130px;font-size:18px;font-weight:600;color:var(--ink);padding:4px}
+#top button{white-space:nowrap}
+.side{position:fixed;top:72px;bottom:12px;width:230px;background:var(--glass);border:1px solid var(--line);border-radius:14px;padding:12px;overflow-y:auto;z-index:4;backdrop-filter:blur(6px)}
+#left{left:12px}#right{right:12px;width:250px}
+h3{margin:10px 0 6px;font-size:13px;font-weight:500;color:var(--mute)}
+h3:first-child{margin-top:0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.pbtn{touch-action:pan-x;user-select:none;-webkit-user-select:none;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 4px;font-size:13px;line-height:1.15}
+.pbtn.dis{opacity:.38}
+.pbtn img{width:84px;height:68px;display:block;pointer-events:none}
+.pbtn{background:radial-gradient(circle at 50% 40%,rgba(255,255,255,.09),rgba(255,255,255,.03))}
+.pbtn small{color:var(--gold);font-size:12px}
+.pbtn.on small{color:#7a5a00}
+label.sl{display:block;font-size:13px;color:var(--mute);margin:6px 0 0}
+input[type=range]{width:100%;accent-color:var(--accent);height:26px;margin:0}
+.cols{display:flex;gap:8px;align-items:center}
+input[type=color]{width:44px;height:34px;border:1px solid var(--line);border-radius:8px;background:none;padding:2px}
+select{background:#1e2026;border:1px solid var(--line);border-radius:8px;padding:6px;flex:1;min-height:36px}
+.stat{display:grid;grid-template-columns:88px 1fr 28px;gap:6px;align-items:center;font-size:13px;margin:5px 0}
+.meter{height:8px;border-radius:4px;background:rgba(255,255,255,.1);overflow:hidden}.meter i{display:block;height:100%;background:var(--accent)}
+.stat b{text-align:right;font-weight:500}
+#dnaBox{font-size:20px;color:var(--gold);font-weight:600}
+#dnaBar{height:10px;border-radius:5px;background:rgba(255,255,255,.1);overflow:hidden;margin:4px 0 8px}#dnaBar i{display:block;height:100%;background:var(--gold)}
+#diet{font-size:14px;margin:6px 0}
+#sel{border-top:1px solid var(--line);margin-top:10px;padding-top:6px}
+#hint{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);font-size:13px;color:var(--mute);text-shadow:0 1px 4px #000;z-index:3;text-align:center;width:min(520px,60vw);pointer-events:none}
+#menu{position:fixed;inset:0;z-index:20;display:flex;align-items:center;padding:0 max(6vw,20px);background:linear-gradient(90deg,rgba(14,15,19,.92) 0%,rgba(14,15,19,.7) 38%,rgba(14,15,19,0) 70%)}
+#menu .mwrap{width:min(380px,100%)}
+#menu h1{font-size:clamp(40px,6vw,60px);line-height:1.02;margin:0 0 8px;font-weight:600}
+#menu .sub{color:var(--mute);margin:0 0 14px;font-size:16px}
+.minfo{font-size:14px;color:var(--gold);min-height:20px;margin-bottom:14px}
+.mbtns{display:flex;flex-direction:column;gap:8px}
+.mbtns .big{font-size:17px;padding:12px 16px;text-align:left;min-height:48px}
+#menu .how{margin-top:14px;background:var(--glass);border:1px solid var(--line);border-radius:12px;padding:10px 14px;max-height:34vh;overflow:auto}
+#menu .how p{font-size:13.5px;margin:4px 0 8px;color:var(--ink)}
+@media (max-width:600px){#menu{align-items:flex-end;padding-bottom:28px;background:linear-gradient(0deg,rgba(14,15,19,.95) 0%,rgba(14,15,19,.75) 55%,rgba(14,15,19,0) 85%)}}
+#tip{position:fixed;z-index:8;width:260px;background:rgba(24,26,31,.97);border:1px solid var(--line);border-radius:14px;padding:12px;pointer-events:none;box-shadow:0 12px 32px rgba(0,0,0,.45);opacity:0;transform:translateX(-6px);transition:opacity .12s,transform .12s}
+#tip.show{opacity:1;transform:none}
+#tip .hd{display:flex;gap:10px;align-items:center}
+#tip img{width:96px;height:78px;border-radius:10px;background:radial-gradient(circle at 50% 40%,rgba(255,255,255,.1),rgba(255,255,255,.02));flex:none}
+#tip b{font-size:17px;font-weight:600;display:block}
+#tip .cat{font-size:12px;color:var(--mute)}
+#tip .cost{color:var(--gold);font-size:13px;margin-top:2px}
+#tip p{margin:8px 0;font-size:13.5px;line-height:1.45;color:var(--ink)}
+.chips{display:flex;flex-wrap:wrap;gap:5px}
+.chip{font-size:12px;padding:3px 8px;border-radius:999px;background:rgba(138,180,248,.14);color:#c9dbff;white-space:nowrap}
+.chip.diet{background:rgba(255,210,90,.14);color:#ffe7a6}
+#tip .warn{color:var(--coral);font-size:12px;margin-top:8px}
+#tip .how{color:var(--mute);font-size:12px;margin-top:8px}
+#toast{position:fixed;top:84px;left:50%;transform:translateX(-50%);background:var(--coral);color:#1b0805;padding:8px 14px;border-radius:10px;font-weight:500;opacity:0;transition:opacity .3s;z-index:9;pointer-events:none}
+#swimUI{position:fixed;top:12px;left:12px;z-index:6;display:flex;gap:8px;align-items:center}
+#swimUI span{background:var(--glass);padding:8px 12px;border-radius:10px;font-size:13px}
+#swimUI{flex-wrap:wrap;right:12px}
+#swimDna{color:var(--gold);font-size:16px}
+.hpw{width:140px;height:8px;border-radius:4px;background:rgba(255,255,255,.12);overflow:hidden;margin-top:4px}.hpw i{display:block;height:100%;width:100%;background:var(--coral);transition:width .2s}
+#hurt{position:fixed;inset:0;pointer-events:none;background:radial-gradient(circle,transparent 55%,rgba(255,60,40,.45));opacity:0;transition:opacity .35s;z-index:5}
+dialog{background:#1e2026;color:var(--ink);border:1px solid var(--line);border-radius:14px;width:min(460px,92vw)}
+dialog textarea{width:100%;height:160px;background:#121418;color:var(--ink);border:1px solid var(--line);border-radius:8px;font:12px/1.4 ui-monospace,monospace;padding:8px}
+#drawerBtn{display:none}
+@media (max-width:760px){
+  #left{top:auto;bottom:0;left:0;right:0;width:auto;height:118px;border-radius:14px 14px 0 0;display:flex;gap:10px;overflow-x:auto;overflow-y:hidden;padding:8px}
+  #left h3{display:none}
+  #left .grid{display:flex;gap:6px}
+  #left .pbtn{min-width:78px}
+  #right{top:64px;bottom:126px;width:min(280px,88vw);transform:translateX(110%);transition:transform .25s}
+  #right.open{transform:none}
+  #drawerBtn{display:inline-block}
+  #hint{bottom:130px;width:90vw}
+  #name{width:96px}
+}
+</style>
+
+<div id="top">
+  <input id="name" aria-label="Creature name" maxlength="18">
+  <button id="undoBtn" title="Undo (Ctrl+Z)">Undo</button>
+  <button id="mirrorBtn" class="on" title="Mirror parts across the body (M)">Mirror</button>
+  <button id="randBtn">Randomize</button>
+  <button id="resetBtn" title="Start over from a small blank cell (Undo brings it back)">Reset</button>
+  <button id="saveBtn">Save code</button>
+  <button id="loadBtn">Load code</button>
+  <button id="muteBtn" title="Sound on/off">Sound</button>
+  <button id="swimBtn" class="primary">Test swim</button>
+  <button id="landBtn" class="primary">Go to land</button>
+  <button id="drawerBtn">Body &amp; stats</button>
+  <button id="menuBtn" title="Main menu">Menu</button>
+</div>
+
+<aside id="left" class="side" aria-label="Parts"></aside>
+
+<aside id="right" class="side">
+  <h3>DNA</h3>
+  <div id="dnaBox"></div>
+  <div id="dnaBar"><i></i></div>
+  <div id="diet"></div>
+  <div id="stats"></div>
+  <h3>Spine</h3>
+  <p style="font-size:13px;color:var(--mute);margin:0 0 6px">Drag the white bones to bend and stretch. Scroll over a bone to fatten or thin it. Drag the yellow arrow at either end outward to add bones, or inward to remove them.</p>
+  <div class="cols"><button id="addTail" style="flex:1">+ Tail bone</button><button id="addHead" style="flex:1">+ Head bone</button></div>
+  <label class="sl">Flatness <input type="range" id="flat" min="0.45" max="1.1" step="0.01"></label>
+  <label class="sl" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="showBones" checked style="width:18px;height:18px;accent-color:var(--accent)"> Show bones</label>
+  <label class="sl">Lighting <input type="range" id="light" min="0.5" max="1.8" step="0.02"></label>
+  <h3>Skin</h3>
+  <div class="cols"><input type="color" id="c1" aria-label="Body color"><input type="color" id="c2" aria-label="Pattern color">
+    <select id="pat" aria-label="Pattern"><option value="none">Plain</option><option value="spots">Spots</option><option value="stripes">Stripes</option><option value="belly">Belly</option><option value="rings">Rings</option></select></div>
+  <div id="sel"></div>
+</aside>
+
+<div id="hint"></div>
+<div id="menu">
+  <div class="mwrap">
+    <h1>Cell Creator</h1>
+    <p class="sub">Shape a microbe, give it parts, and set it loose in the tide pool.</p>
+    <div id="menuInfo" class="minfo"></div>
+    <div class="mbtns">
+      <button id="mPlay" class="primary big">Play: tide pool</button>
+      <button id="mLand" class="primary big">Play: land</button>
+      <button id="mEdit" class="big">Edit creature</button>
+      <button id="mNew" class="big">New cell</button>
+      <button id="mHow" class="big">How to play</button>
+      <button id="mSound" class="big">Sound on</button>
+    </div>
+    <div id="howPanel" class="how hidden">
+      <h3>Editor</h3>
+      <p>Drag parts from the left onto the cell. Drag a part to move it, scroll on it to resize, drag it off the cell to remove it. Drag the white bones to reshape the body, scroll on a bone to fatten it, and pull the yellow end arrows to add or remove bones.</p>
+      <h3>Land</h3>
+      <p>Give your creature legs, then walk with W/A/S/D relative to the camera and jump with Space. Legs plant their feet and step on their own. Herbivores eat fruit under the trees, carnivores eat meat from creatures they defeat.</p>
+      <h3>Swimming</h3>
+      <p>W swims where the camera looks, S backs up, A/D steer. Drag to look around, scroll to zoom. Eat food your mouth can handle, ram smaller cells, and avoid hunters. DNA you earn raises your editor budget.</p>
+    </div>
+  </div>
+</div>
+<div id="toast"></div>
+<div id="tip" role="tooltip" aria-hidden="true"></div>
+<div id="swimUI" class="hidden"><button id="exitSwim" class="primary">Back to editor</button><button id="muteBtn2">Sound</button>
+  <span class="hudbox"><b id="swimDna">0</b> DNA earned<div class="hpw"><i id="swimHp"></i></div></span>
+  <span id="playHint">W swims where the camera looks · S back · A/D steer · drag to aim · scroll to zoom</span></div>
+<div id="hurt"></div>
+
+<dialog id="dlg">
+  <h3 id="dlgTitle" style="margin-top:0">Creature code</h3>
+  <textarea id="dlgText" spellcheck="false"></textarea>
+  <div class="cols" style="margin-top:8px;justify-content:flex-end">
+    <button id="dlgCopy">Copy</button><button id="dlgApply" class="primary">Load</button><button id="dlgClose">Close</button>
+  </div>
+</dialog>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+const V = THREE.Vector3, PI = Math.PI;
+const $ = id => document.getElementById(id);
+const clamp = (v,a,b) => Math.max(a,Math.min(b,v));
+const rand = (a,b) => a + Math.random()*(b-a);
+const pick = a => a[Math.floor(Math.random()*a.length)];
+const ri = (a,b) => Math.floor(rand(a,b+1));
+
+// ---------- sound: everything is synthesized with Web Audio, no files ----------
+const SFX = (() => {
+  let ac = null, master = null, amb = null, muted = false;
+  try { muted = localStorage.getItem('cellCreator.mute') === '1'; } catch(e){}
+  function init(){
+    if(ac) return;
+    try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch(e){ return; }
+    master = ac.createGain(); master.gain.value = muted ? 0 : 0.6; master.connect(ac.destination);
+  }
+  const ok = () => ac && !muted && ac.state === 'running';
+  let noiseBuf = null;
+  function noiseBuffer(){
+    if(noiseBuf) return noiseBuf;
+    noiseBuf = ac.createBuffer(1, ac.sampleRate*2, ac.sampleRate);
+    const d = noiseBuf.getChannelData(0); let last = 0;
+    for(let i=0;i<d.length;i++){ const w = Math.random()*2-1; last = (last + 0.02*w)/1.02; d[i] = last*3.5; } // brown-ish noise
+    return noiseBuf;
+  }
+  function tone(f0, f1, dur, type='sine', vol=0.3, delay=0){
+    if(!ok()) return;
+    const t = ac.currentTime + delay, o = ac.createOscillator(), g = ac.createGain();
+    o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20,f1), t+dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t+0.01); g.gain.exponentialRampToValueAtTime(0.0001, t+dur);
+    o.connect(g).connect(master); o.start(t); o.stop(t+dur+0.02);
+  }
+  function noise(dur, freq, vol=0.3, type='bandpass', q=1, delay=0){
+    if(!ok()) return;
+    const t = ac.currentTime + delay, src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+    src.buffer = noiseBuffer(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t+dur);
+    src.connect(f).connect(g).connect(master); src.start(t, Math.random()); src.stop(t+dur+0.02);
+  }
+  const S = {
+    init,
+    get muted(){ return muted; },
+    toggle(){ muted = !muted; try { localStorage.setItem('cellCreator.mute', muted?'1':'0'); } catch(e){}
+      if(master) master.gain.setTargetAtTime(muted?0:0.6, ac.currentTime, 0.05); return muted; },
+    click(){ tone(1400, 1100, 0.04, 'sine', 0.08); },
+    pop(){ tone(500, 1300, 0.09, 'sine', 0.3); noise(0.05, 2500, 0.08, 'highpass'); },
+    remove(){ tone(700, 160, 0.2, 'sine', 0.22); noise(0.18, 900, 0.1, 'bandpass', 0.7); },
+    boneAdd(){ tone(900, 1200, 0.05, 'triangle', 0.15); },
+    boneDel(){ tone(700, 450, 0.06, 'triangle', 0.15); },
+    eatPlant(){ tone(520, 900, 0.07, 'sine', 0.22); tone(760, 1250, 0.07, 'sine', 0.16, 0.06); },
+    step(){ noise(0.07, 170, 0.14, 'lowpass', 1); },
+    jump(){ tone(260, 420, 0.12, 'sine', 0.12); },
+    slurp(){ noise(0.22, 260, 0.3, 'lowpass', 3); tone(260, 170, 0.2, 'sine', 0.12); },
+    eatMeat(){ noise(0.14, 500, 0.35, 'bandpass', 2); tone(200, 90, 0.14, 'sine', 0.25); },
+    hit(){ tone(240, 70, 0.13, 'triangle', 0.35); noise(0.08, 1400, 0.2, 'lowpass'); },
+    hurt(){ tone(150, 55, 0.28, 'sawtooth', 0.18); noise(0.2, 600, 0.3, 'lowpass'); },
+    gulp(){ tone(340, 110, 0.22, 'sine', 0.35); tone(160, 90, 0.12, 'sine', 0.2, 0.14); },
+    kill(){ S.hit(); tone(660, 990, 0.12, 'sine', 0.15, 0.1); tone(990, 1480, 0.14, 'sine', 0.12, 0.18); },
+    nope(){ tone(180, 150, 0.16, 'square', 0.06); },
+    death(){ tone(420, 60, 0.9, 'sine', 0.3); noise(0.7, 300, 0.25, 'lowpass'); },
+    // underwater bed: filtered noise whose level follows swimming speed, plus random bubbles
+    ambStart(){
+      if(!ac || amb) return;
+      const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+      src.buffer = noiseBuffer(); src.loop = true; f.type = 'lowpass'; f.frequency.value = 380; g.gain.value = 0.0001;
+      src.connect(f).connect(g).connect(master); src.start();
+      amb = {src, f, g, next:0};
+    },
+    ambStop(){ if(amb){ amb.g.gain.setTargetAtTime(0.0001, ac.currentTime, 0.1); const a = amb; setTimeout(() => { try { a.src.stop(); } catch(e){} }, 400); amb = null; } },
+    ambUpdate(speed, dt){
+      if(!amb) return;
+      amb.g.gain.setTargetAtTime(0.05 + speed*0.12, ac.currentTime, 0.15);
+      amb.f.frequency.setTargetAtTime(320 + speed*500, ac.currentTime, 0.2);
+      amb.next -= dt;
+      if(amb.next <= 0){ amb.next = rand(0.4, 1.8); const f0 = rand(500, 1400); tone(f0, f0*1.8, rand(0.04,0.09), 'sine', rand(0.03,0.08)); }
+    },
+  };
+  // browsers only allow audio after a user gesture
+  const wake = () => { init(); if(ac && ac.state === 'suspended') ac.resume(); };
+  addEventListener('pointerdown', wake, true); addEventListener('keydown', wake, true);
+  return S;
+})();
+const BASE_BUDGET = 250, MAX_PARTS = 40, MIN_BONES = 3, MAX_BONES = 12, MAX_SEG = 0.9;
+
+// ---------- data ----------
+const DEFAULT = {
+  name:'Blobbit',
+  body:{ spine:[{y:0,z:-1.04,r:0.55},{y:0.05,z:-0.52,r:0.8},{y:0.08,z:0,r:0.88},{y:0.05,z:0.52,r:0.78},{y:0,z:1.04,r:0.5}], flat:0.8, c1:'#3fbf9f', c2:'#1d6f63', pat:'spots' },
+  parts:[
+    {id:1,type:'filter',u:1,th:0,s:1,sym:false},
+    {id:2,type:'eye',u:0.78,th:0.55,s:1,sym:true},
+    {id:3,type:'flagellum',u:0.03,th:0,s:1,sym:false},
+  ]
+};
+function migrate(d){
+  if(d && d.body && !d.body.spine && Array.isArray(d.body.rings)){
+    const L = d.body.length || 2.6;
+    d.body.spine = d.body.rings.map((r,i) => ({y:0, z:+(((0.1+0.2*i)-0.5)*L*0.85).toFixed(3), r}));
+    delete d.body.rings; delete d.body.length;
+  }
+  return d;
+}
+function validCreature(d){
+  return d && d.body && Array.isArray(d.body.spine) && d.body.spine.length>=MIN_BONES && d.body.spine.length<=MAX_BONES &&
+    d.body.spine.every(b => isFinite(b.y) && isFinite(b.z) && isFinite(b.r)) && Array.isArray(d.parts);
+}
+let C = (() => { const d = migrate(load()); return validCreature(d) ? d : JSON.parse(JSON.stringify(DEFAULT)); })();
+let nextId = Math.max(0,...C.parts.map(p=>p.id)) + 1;
+function load(){ try { const s = localStorage.getItem('cellCreator.v1'); return s ? JSON.parse(s) : null; } catch(e){ return null; } }
+function persist(){ try { localStorage.setItem('cellCreator.v1', JSON.stringify(C)); } catch(e){} }
+
+// ---------- renderer / scene ----------
+const R = new THREE.WebGLRenderer({antialias:true});
+R.setPixelRatio(Math.min(devicePixelRatio,2)); R.setSize(innerWidth,innerHeight);
+R.toneMapping = THREE.ACESFilmicToneMapping;
+R.toneMappingExposure = (() => { try { return +localStorage.getItem('cellCreator.light2') || 1.15; } catch(e){ return 1.15; } })();
+document.body.prepend(R.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x121418);
+const camera = new THREE.PerspectiveCamera(42, innerWidth/innerHeight, 0.05, 300);
+camera.position.set(4.2,3.2,5.2);
+const controls = new THREE.OrbitControls(camera, R.domElement);
+controls.enableDamping = true; controls.minDistance = 2.5; controls.maxDistance = 14; controls.enablePan = false;
+addEventListener('resize', () => { R.setSize(innerWidth,innerHeight); camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); });
+scene.add(new THREE.HemisphereLight(0xd4f2ea, 0x0a2230, 0.7));
+const key = new THREE.DirectionalLight(0xfff6e8, 0.85); key.position.set(4,8,5); scene.add(key);
+const rim = new THREE.DirectionalLight(0x9ab8ff, 0.32); rim.position.set(-5,2,-6); scene.add(rim);
+
+// petri dish (editor)
+const dish = new THREE.Group(); scene.add(dish);
+{
+  const d = new THREE.Mesh(new THREE.CylinderGeometry(4.2,4.4,0.12,64), new THREE.MeshStandardMaterial({color:0x24272e,roughness:0.7}));
+  d.position.y = -1.6; dish.add(d);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(4.3,0.06,8,80), new THREE.MeshStandardMaterial({color:0x5a6070,emissive:0x15171c}));
+  ring.rotation.x = PI/2; ring.position.y = -1.52; dish.add(ring);
+}
+// pool (swim test)
+const pool = new THREE.Group(); pool.visible = false; scene.add(pool);
+{
+  const f = new THREE.Mesh(new THREE.CircleGeometry(120,64), new THREE.MeshStandardMaterial({color:0x0b5570,roughness:1}));
+  f.rotation.x = -PI/2; f.position.y = -5; pool.add(f);
+  for(let i=0;i<60;i++){
+    const r = rand(1,4), m = new THREE.Mesh(new THREE.SphereGeometry(r,16,12), new THREE.MeshStandardMaterial({color:new THREE.Color().setHSL(rand(0.38,0.55),0.5,0.35),transparent:true,opacity:0.35}));
+    const a = rand(0,2*PI), d = rand(6,100); m.position.set(Math.cos(a)*d,-5-r*0.3,Math.sin(a)*d); pool.add(m);
+  }
+  const g = new THREE.BufferGeometry(), arr = [];
+  for(let i=0;i<2500;i++) arr.push(rand(-90,90), rand(-4,8), rand(-90,90));
+  g.setAttribute('position', new THREE.Float32BufferAttribute(arr,3));
+  pool.add(new THREE.Points(g, new THREE.PointsMaterial({color:0x9fe8ff,size:0.12,transparent:true,opacity:0.55})));
+}
+
+// ---------- body surface ----------
+const cre = new THREE.Group(); scene.add(cre);
+const bodyGroup = new THREE.Group(); cre.add(bodyGroup);
+const partsGroup = new THREE.Group(); cre.add(partsGroup);
+// spine: bones lie in the creature's mid-plane (x = 0); the body is swept along a smooth curve through them
+let curve = null;
+const XA = new V(1,0,0), CAP = 0.12;
+function rebuildCurve(){ curve = new THREE.CatmullRomCurve3(C.body.spine.map(b => new V(0,b.y,b.z)), false, 'centripetal'); }
+function boneR(t){
+  const r = C.body.spine.map(b => b.r), n = r.length;
+  const x = clamp(t*(n-1), 0, n-1), i = Math.min(n-2, Math.floor(x)), f = x - i;
+  const p0 = r[Math.max(0,i-1)], p1 = r[i], p2 = r[i+1], p3 = r[Math.min(n-1,i+2)];
+  return Math.max(0.05, 0.5*((2*p1) + (-p0+p2)*f + (2*p0-5*p1+4*p2-p3)*f*f + (-p0+3*p1-3*p2+p3)*f*f*f));
+}
+// u in [0,1]: tail cap, spine, head cap
+function ringAt(u){
+  let t, k = 0, end = 0;
+  if(u < CAP){ t = 0; k = (CAP-u)/CAP; end = -1; }
+  else if(u > 1-CAP){ t = 1; k = (u-(1-CAP))/CAP; end = 1; }
+  else t = (u-CAP)/(1-2*CAP);
+  const c = curve.getPoint(t), T = curve.getTangent(t).normalize();
+  let r = boneR(t);
+  if(end){ c.addScaledVector(T, end*r*k*0.9); r *= Math.sqrt(Math.max(0, 1-k*k)); }
+  const up = new V().crossVectors(T, XA).normalize();
+  return {c, T, up, r};
+}
+function surfR(R, th, out=new V()){
+  return out.copy(R.c).addScaledVector(XA, Math.sin(th)*R.r).addScaledVector(R.up, Math.cos(th)*R.r*C.body.flat);
+}
+const surf = (u, th, out) => surfR(ringAt(u), th, out);
+function frame(u, th){
+  u = clamp(u, 0, 1);
+  const e = 0.003, R = ringAt(u), p = surfR(R, th);
+  const du = surf(Math.min(1,u+e),th).sub(surf(Math.max(0,u-e),th)), dt = surfR(R,th+e).sub(surfR(R,th-e));
+  const n = new V().crossVectors(dt,du).normalize();
+  const out = p.clone().sub(R.c);
+  if(out.lengthSq() < 1e-8) out.copy(R.T).multiplyScalar(u<0.5?-1:1);
+  if(!isFinite(n.x) || n.lengthSq() < 0.5) n.copy(out).normalize();
+  if(n.dot(out) < 0) n.negate();
+  return {p, n, T:R.T, up:R.up};
+}
+const NU = 72, NT = 48;
+let bodyMesh, shell;
+function patVal(u, th){
+  switch(C.body.pat){
+    case 'spots': return (Math.sin(u*38+Math.sin(th*3)*2)*Math.sin(th*6+u*9) > 0.45) ? 1 : 0;
+    case 'stripes': return Math.sin(u*34) > 0.35 && Math.cos(th) > -0.2 ? 1 : 0;
+    case 'belly': return Math.cos(th) < -0.25 ? 1 : 0;
+    case 'rings': return Math.sin(u*PI*9) > 0.7 ? 1 : 0;
+  }
+  return 0;
+}
+function buildBody(){
+  rebuildCurve();
+  const {g, sg} = makeBodyGeo();
+  if(!bodyMesh){
+    bodyMesh = new THREE.Mesh(g, new THREE.MeshPhysicalMaterial({vertexColors:true, roughness:0.38, clearcoat:0.7, clearcoatRoughness:0.25}));
+    shell = new THREE.Mesh(sg, new THREE.MeshPhysicalMaterial({color:0xbfe6dc, transparent:true, opacity:0.07, roughness:0.1, depthWrite:false}));
+    shell.raycast = () => {};
+    bodyGroup.add(bodyMesh, shell);
+  } else { bodyMesh.geometry.dispose(); shell.geometry.dispose(); bodyMesh.geometry = g; shell.geometry = sg; }
+  buildSpineViz(); buildMidGuide(); edDirty = true;
+}
+// body surface geometry for the creature currently in C (curve must be built)
+function makeBodyGeo(){
+  const pos = [], col = [], idx = [], c1 = new THREE.Color(C.body.c1), c2 = new THREE.Color(C.body.c2), c = new THREE.Color(), tmp = new V();
+  for(let i=0;i<=NU;i++){
+    const u = i/NU, Rg = ringAt(u);
+    for(let j=0;j<NT;j++){
+      const th = j/NT*2*PI; surfR(Rg,th,tmp); pos.push(tmp.x,tmp.y,tmp.z);
+      c.copy(c1).lerp(c2, patVal(u,th)*0.9);
+      c.multiplyScalar(0.8 + 0.2*Math.pow(Math.sin(PI*u),0.4));
+      col.push(c.r,c.g,c.b);
+    }
+  }
+  for(let i=0;i<NU;i++) for(let j=0;j<NT;j++){
+    const a = i*NT+j, b = i*NT+(j+1)%NT, cc = (i+1)*NT+j, d = (i+1)*NT+(j+1)%NT;
+    idx.push(a,cc,b, b,cc,d);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos,3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col,3));
+  g.setIndex(idx); g.computeVertexNormals();
+  // membrane: same surface pushed out along its normals
+  const sg = new THREE.BufferGeometry(), sp = [], nn = g.attributes.normal.array;
+  for(let k=0;k<pos.length;k++) sp.push(pos[k] + nn[k]*0.07);
+  sg.setAttribute('position', new THREE.Float32BufferAttribute(sp,3)); sg.setIndex(idx); sg.computeVertexNormals();
+  return {g, sg};
+}
+
+// ---------- part library ----------
+const M = (color, o) => new THREE.MeshStandardMaterial(Object.assign({color, roughness:0.45}, o));
+const mesh = (geo, mat) => new THREE.Mesh(geo, mat);
+const sph = (r,w=14,h=10) => new THREE.SphereGeometry(r,w,h);
+const cyl = (a,b,h,s=10) => new THREE.CylinderGeometry(a,b,h,s);
+const cone = (r,h,s=10) => new THREE.ConeGeometry(r,h,s);
+const BONE = 0xf3ead0;
+// editable limb joints, in the part's own space (y = out from the body, z = toward the head)
+const LIMB_J = {leg:{knee:[0,0.46,0.16], foot:[0,0.95,-0.02]}, arm:{elbow:[0,0.42,-0.08], hand:[0,0.66,0.3]}};
+function jointsOf(p, type, twin){
+  const d = LIMB_J[type], j = (p && p.joints) || {}, out = {};
+  for(const k in d){ const v = new V(...(j[k] || d[k])); if(twin) v.x = -v.x; out[k] = v; }
+  return out;
+}
+// a small hand with three claws; open(0..1) spreads them
+function makeHand(mat, clawMat){
+  const h = new THREE.Group(), palm = mesh(sph(0.075), mat); palm.scale.set(1,0.8,1.2); h.add(palm);
+  const claws = [];
+  for(const a of [-0.5, 0, 0.5]){ const p = new THREE.Object3D(); p.position.set(Math.sin(a)*0.05, 0.05, Math.cos(a)*0.03);
+    const cl = mesh(cone(0.024,0.14,6), clawMat); cl.position.y = 0.07; p.add(cl); h.add(p); claws.push([p,a]); }
+  h.userData.open = k => claws.forEach(([p,a]) => { p.rotation.z = -a*(0.4 + k*0.5); p.rotation.x = 0.3 - k*0.4; });
+  h.userData.open(0.5);
+  return h;
+}
+
+function buildEye(g, c, y){
+  const ball = mesh(sph(0.15,18,14), M(0xffffff,{roughness:0.2})); ball.position.y = y; g.add(ball);
+  const piv = new THREE.Object3D(); ball.add(piv);
+  const iris = mesh(sph(0.08,14,10), M(c.c2)); iris.scale.z = 0.5; iris.position.z = 0.115; piv.add(iris);
+  const pupil = mesh(sph(0.045,10,8), M(0x080808,{roughness:0.1})); pupil.position.z = 0.15; piv.add(pupil);
+  return {ball, piv, blink:rand(1,4)};
+}
+function eyeAnim(e, ctx){
+  e.piv.lookAt(ctx.look);
+  e.blink -= ctx.dt;
+  const b = e.blink < 0.12 && e.blink > 0 ? 0.15 : 1;
+  if(e.blink < 0) e.blink = rand(2,5);
+  e.ball.scale.y = b;
+}
+
+const PARTS = {
+  filter:{name:'Filter mouth', cat:'Mouths', cost:15, diet:'herb', bias:[0,0,1.2],
+    build(c){ const g = new THREE.Group();
+      const ring = mesh(new THREE.TorusGeometry(0.2,0.06,10,24), M(c.c2)); ring.rotation.x = PI/2; ring.position.y = 0.05; g.add(ring);
+      const hole = mesh(cyl(0.16,0.16,0.05,20), M(0x2a0a12)); hole.position.y = 0.06; g.add(hole);
+      const hairs = [];
+      for(let i=0;i<12;i++){ const a = i/12*2*PI, p = new THREE.Object3D(); p.position.set(Math.cos(a)*0.2,0.08,Math.sin(a)*0.2); p.rotation.y = -a;
+        const h = mesh(cyl(0.012,0.022,0.26,6), M(c.light)); h.position.y = 0.13; p.add(h); g.add(p); hairs.push(p); }
+      g.userData.anim = ctx => hairs.forEach((p,i) => p.rotation.z = -(0.45 + Math.sin(ctx.t*6+i*0.9)*0.3));
+      return g; }},
+  jaw:{name:'Jaw', cat:'Mouths', cost:20, diet:'carn', atk:2, bias:[0,0,1.2],
+    build(c){ const g = new THREE.Group();
+      const base = mesh(sph(0.17), M(c.c2)); base.scale.y = 0.6; g.add(base);
+      const m = [];
+      for(const s of [-1,1]){ const p = new THREE.Object3D(); p.position.set(s*0.09,0.06,0);
+        const md = mesh(cone(0.07,0.36,8), M(BONE)); md.position.y = 0.17; md.rotation.z = s*0.35; p.add(md);
+        g.add(p); m.push([p,s]); }
+      g.userData.anim = ctx => { const o = 0.1 + 0.5*Math.pow(Math.max(0,Math.sin(ctx.t*3.2)),2); m.forEach(([p,s]) => p.rotation.z = -s*o); };
+      return g; }},
+  proboscis:{name:'Proboscis', cat:'Mouths', cost:20, diet:'carn', atk:1, bias:[0,0,1.4],
+    build(c){ const g = new THREE.Group();
+      const base = mesh(cone(0.15,0.22,12), M(c.c2)); base.position.y = 0.08; g.add(base);
+      const ext = new THREE.Group(); ext.position.y = 0.15; g.add(ext);
+      const tube = mesh(cyl(0.035,0.055,0.55,8), M(c.light)); tube.position.y = 0.27; ext.add(tube);
+      const tip = mesh(cone(0.05,0.1,8), M(0xb03040)); tip.position.y = 0.58; ext.add(tip);
+      g.userData.anim = ctx => { ext.scale.y = 0.8 + 0.3*(0.5+0.5*Math.sin(ctx.t*2)); ext.rotation.x = Math.sin(ctx.t*1.3)*0.15; };
+      return g; }},
+  sucker:{name:'Sucker', cat:'Mouths', cost:20, diet:'carn', atk:1, drain:1, bias:[0,0,1.2],
+    build(c){ const g = new THREE.Group();
+      const st = mesh(cyl(0.09,0.13,0.16,14), M(c.c2)); st.position.y = 0.08; g.add(st);
+      const cup = new THREE.Group(); cup.position.y = 0.17; g.add(cup);
+      const rim = mesh(new THREE.TorusGeometry(0.14,0.05,10,24), M(c.light,{roughness:0.3})); rim.rotation.x = PI/2; cup.add(rim);
+      const disc = mesh(cyl(0.13,0.13,0.02,20), M(0x3a0d18,{roughness:0.6})); cup.add(disc);
+      const teeth = [];
+      for(let i=0;i<10;i++){ const a = i/10*2*PI, t = mesh(cone(0.018,0.07,5), M(BONE));
+        t.position.set(Math.cos(a)*0.1, 0.02, Math.sin(a)*0.1); t.rotation.set(0, -a, PI/2 + 0.4); cup.add(t); teeth.push(t); }
+      // rhythmic suction: the cup squeezes and the inner disc pulls in
+      g.userData.anim = ctx => { const k = Math.sin(ctx.t*4 + g.id);
+        cup.scale.set(1 + 0.1*k, 1 - 0.08*k, 1 + 0.1*k); disc.position.y = -0.02 - 0.025*(0.5+0.5*k); };
+      return g; }},
+  flagellum:{name:'Flagellum', cat:'Movement', cost:20, spd:2, bias:[0,0,-1.8],
+    build(c){ const g = new THREE.Group(), mat = M(c.c2,{roughness:0.35});
+      const base = mesh(sph(0.11), mat); base.scale.y = 0.5; g.add(base);
+      // one smooth tapered tube whose vertices are re-laid along a waving centerline every frame
+      const N = 28, RS = 10, LEN = 1.35, pos = new Float32Array(((N+1)*RS+1)*3), idx = [];
+      for(let i=0;i<N;i++) for(let j=0;j<RS;j++){
+        const a = i*RS+j, b = i*RS+(j+1)%RS, cc = (i+1)*RS+j, d = (i+1)*RS+(j+1)%RS;
+        idx.push(a,cc,b, b,cc,d);
+      }
+      const tip = (N+1)*RS;
+      for(let j=0;j<RS;j++) idx.push(N*RS+j, tip, N*RS+(j+1)%RS);
+      const geo = new THREE.BufferGeometry();
+      const attr = new THREE.BufferAttribute(pos,3); attr.setUsage(THREE.DynamicDrawUsage);
+      geo.setAttribute('position', attr); geo.setIndex(idx);
+      const tube = mesh(geo, mat); tube.frustumCulled = false; g.add(tube);
+      const P = Array.from({length:N+1}, () => new V()), T = new V(), S = new V(), O = new V(), REF = new V(0,0,1);
+      // ph is integrated time (speeds up smoothly with swimming), turn bends the tail against turns
+      function update(ph, swim, turn){
+        const a = 0.09 + swim*0.09, bend = clamp(turn, -2.5, 2.5)*0.22;
+        for(let i=0;i<=N;i++){ const k = i/N, w = Math.pow(k,1.2);
+          P[i].set(Math.sin(ph*7 - k*7.5)*a*w*1.6 + bend*k*k, 0.03 + k*LEN*(1 - 0.06*swim), Math.sin(ph*3.5 - k*5)*a*w*0.25); }
+        for(let i=0;i<=N;i++){
+          const k = i/N, r = 0.075*Math.pow(1-k,0.6) + 0.008;
+          T.subVectors(P[Math.min(N,i+1)], P[Math.max(0,i-1)]).normalize();
+          S.crossVectors(T, REF).normalize(); O.crossVectors(S, T);
+          for(let j=0;j<RS;j++){ const an = j/RS*2*PI, cs = Math.cos(an)*r, sn = Math.sin(an)*r, o = (i*RS+j)*3;
+            pos[o] = P[i].x + S.x*cs + O.x*sn; pos[o+1] = P[i].y + S.y*cs + O.y*sn; pos[o+2] = P[i].z + S.z*cs + O.z*sn; }
+        }
+        pos[tip*3] = P[N].x + T.x*0.02; pos[tip*3+1] = P[N].y + T.y*0.02; pos[tip*3+2] = P[N].z + T.z*0.02;
+        attr.needsUpdate = true; geo.computeVertexNormals(); geo.computeBoundingSphere();
+      }
+      update(0,0,0);
+      g.userData.anim = ctx => update(ctx.ph, ctx.swim, ctx.turn);
+      return g; }},
+  cilia:{name:'Cilia', cat:'Movement', cost:12, spd:1, agi:1, bias:[0,0,-0.4],
+    build(c){ const g = new THREE.Group(), hs = [];
+      const pad = mesh(sph(0.2), M(c.c2)); pad.scale.set(1.3,0.25,0.7); g.add(pad);
+      for(let i=0;i<9;i++){ const p = new THREE.Object3D(); p.position.set((i-4)*0.055,0.03,(i%2)*0.06-0.03);
+        const h = mesh(cyl(0.01,0.018,0.24,5), M(c.light)); h.position.y = 0.12; p.add(h); g.add(p); hs.push(p); }
+      g.userData.anim = ctx => hs.forEach((p,i) => p.rotation.x = Math.sin(ctx.ph*10 - i*0.7)*0.7);
+      return g; }},
+  fin:{name:'Fin', cat:'Movement', cost:15, spd:1, agi:2, alignT:true, bias:[0,0,-0.7],
+    build(c){ const g = new THREE.Group(), piv = new THREE.Group(); g.add(piv);
+      // flat membrane in the part's local Y-Z plane, so it lies along the body and flaps around its base
+      const sh = new THREE.Shape();
+      sh.moveTo(0.2,0); sh.quadraticCurveTo(0.22,0.32,-0.02,0.58); sh.lineTo(-0.36,0.64);
+      sh.quadraticCurveTo(-0.22,0.32,-0.32,0); sh.lineTo(0.2,0);
+      const geo = new THREE.ShapeGeometry(sh, 12); geo.rotateY(-PI/2);
+      const mem = mesh(geo, M(c.light,{transparent:true, opacity:0.78, side:THREE.DoubleSide, roughness:0.3})); piv.add(mem);
+      const ribM = M(c.c2);
+      for(const [y,z] of [[0.56,-0.03],[0.62,-0.22],[0.5,-0.33]]){
+        const to = new V(0,y,z), len = to.length(), r = mesh(cyl(0.012,0.022,len,6), ribM);
+        r.position.copy(to).multiplyScalar(0.5); r.quaternion.setFromUnitVectors(UP, to.clone().normalize()); piv.add(r); }
+      const base = mesh(sph(0.08), ribM); base.scale.set(0.8,0.5,1.8); piv.add(base);
+      g.userData.anim = ctx => { piv.rotation.z = Math.sin(ctx.ph*5 + g.id)*(0.22 + ctx.swim*0.35); piv.rotation.x = Math.sin(ctx.ph*5 + g.id - 0.8)*0.08; };
+      return g; }},
+  jet:{name:'Jet', cat:'Movement', cost:30, spd:3, bias:[0,0,-2.2],
+    build(c){ const g = new THREE.Group();
+      const noz = mesh(new THREE.CylinderGeometry(0.1,0.17,0.26,14,1,true), M(c.c2,{side:THREE.DoubleSide})); noz.position.y = 0.12; g.add(noz);
+      const rimm = mesh(new THREE.TorusGeometry(0.1,0.03,8,20), M(BONE)); rimm.rotation.x = PI/2; rimm.position.y = 0.25; g.add(rimm);
+      const bubbles = [];
+      for(let i=0;i<5;i++){ const b = mesh(sph(0.045,8,6), M(0xcff7ff,{transparent:true,opacity:0.7})); g.add(b); bubbles.push(b); }
+      g.userData.anim = ctx => { const k = 1 + 0.15*Math.sin(ctx.ph*7); noz.scale.set(k,1,k);
+        bubbles.forEach((b,i) => { const ph = (ctx.ph*0.9 + i/5) % 1; b.position.set(Math.sin(i*2.1)*0.05, 0.28+ph*0.7, Math.cos(i*1.7)*0.05); b.material.opacity = 0.7*(1-ph); b.scale.setScalar(0.6+ph); }); };
+      return g; }},
+  spike:{name:'Spike', cat:'Weapons', cost:10, atk:1, bias:[0,0,0.3],
+    build(c){ const g = new THREE.Group();
+      const b = mesh(sph(0.1), M(c.c2)); b.scale.y = 0.5; g.add(b);
+      const s = mesh(cone(0.075,0.46,10), M(BONE,{roughness:0.3})); s.position.y = 0.23; g.add(s);
+      g.userData.anim = ctx => { s.rotation.z = Math.sin(ctx.t*2 + g.id)*0.05; };
+      return g; }},
+  poison:{name:'Poison sac', cat:'Weapons', cost:20, atk:2, bias:[0,0,-0.5],
+    build(c){ const g = new THREE.Group();
+      const st = mesh(cyl(0.04,0.06,0.16,8), M(c.c2)); st.position.y = 0.08; g.add(st);
+      const mat = M(0x8be24a,{emissive:0x3c8a10,transparent:true,opacity:0.9,roughness:0.2}); mat.userData.glow = true;
+      const bulb = mesh(sph(0.14,16,12), mat); bulb.position.y = 0.24; g.add(bulb);
+      const tip = mesh(cone(0.03,0.1,6), M(BONE)); tip.position.y = 0.4; g.add(tip);
+      g.userData.anim = ctx => { const k = 1 + 0.12*Math.sin(ctx.t*3 + g.id); bulb.scale.setScalar(k); mat.emissiveIntensity = 0.6 + 0.6*Math.sin(ctx.t*3 + g.id); };
+      return g; }},
+  electric:{name:'Electric organ', cat:'Weapons', cost:25, atk:2, bias:[0,0,0],
+    build(c){ const g = new THREE.Group();
+      const st = mesh(cyl(0.06,0.09,0.3,10), M(c.c2)); st.position.y = 0.15; g.add(st);
+      const cm = M(0x9ff0ff,{emissive:0x2fd0ff}); cm.userData.glow = true;
+      for(let i=0;i<3;i++){ const t = mesh(new THREE.TorusGeometry(0.09-i*0.01,0.018,6,16), cm); t.rotation.x = PI/2; t.position.y = 0.1+i*0.08; g.add(t); }
+      const orb = mesh(sph(0.07), cm); orb.position.y = 0.36; g.add(orb);
+      g.userData.anim = () => { cm.emissiveIntensity = Math.random() > 0.85 ? 2.4 : 0.5; };
+      return g; }},
+  leg:{name:'Leg', cat:'Limbs', cost:15, walk:1, alignT:true, bias:[0,-1.6,0],
+    build(c, p, twin){ const g = new THREE.Group(), mat = M(c.c2,{roughness:0.5}), jm = M(c.light,{roughness:0.4});
+      g.userData.isLeg = true; g.userData.legCol = c.c2.getHex(); g.userData.jointCol = c.light.getHex();
+      // static standing pose for the editor; on land the leg is replaced by a live two-bone IK leg
+      const piv = new THREE.Group(); g.add(piv);
+      const hip = mesh(sph(0.11), jm); piv.add(hip);
+      const J = jointsOf(p, 'leg', twin), K = J.knee, F = J.foot; g.userData.joints = [K, F];
+      const seg = (A,B,r0,r1) => { const d = B.clone().sub(A), m = mesh(cyl(r1,r0,d.length(),10), mat); m.position.copy(A).addScaledVector(d,0.5); m.quaternion.setFromUnitVectors(UP, d.normalize()); piv.add(m); };
+      seg(new V(), K, 0.085, 0.065); seg(K, F, 0.065, 0.045);
+      const knee = mesh(sph(0.075), jm); knee.position.copy(K); piv.add(knee);
+      const foot = mesh(sph(0.1), mat); foot.position.copy(F); foot.scale.set(1,0.55,1.5); piv.add(foot);
+      g.userData.anim = ctx => { piv.rotation.x = g.userData.partId === selected && !swimming ? 0 : Math.sin(ctx.t*1.6 + g.id)*0.03; };
+      return g; }},
+  arm:{name:'Arm', cat:'Limbs', cost:15, atk:1, alignT:true, bias:[0,-0.7,0.8],
+    build(c, p, twin){ const g = new THREE.Group(), mat = M(c.c2,{roughness:0.5}), jm = M(c.light,{roughness:0.4});
+      g.userData.isArm = true; g.userData.legCol = c.c2.getHex(); g.userData.jointCol = c.light.getHex();
+      const piv = new THREE.Group(); g.add(piv);
+      const J = jointsOf(p, 'arm', twin), E = J.elbow, Hd = J.hand; g.userData.joints = [E, Hd];
+      const seg = (A,B,r0,r1) => { const d = B.clone().sub(A), m = mesh(cyl(r1,r0,d.length(),10), mat); m.position.copy(A).addScaledVector(d,0.5); m.quaternion.setFromUnitVectors(UP, d.normalize()); piv.add(m); };
+      piv.add(mesh(sph(0.1), jm)); seg(new V(), E, 0.075, 0.06); seg(E, Hd, 0.06, 0.045);
+      const el = mesh(sph(0.07), jm); el.position.copy(E); piv.add(el);
+      const hand = makeHand(mat, M(BONE)); hand.position.copy(Hd); hand.quaternion.setFromUnitVectors(UP, Hd.clone().sub(E).normalize()); piv.add(hand);
+      g.userData.anim = ctx => { piv.rotation.x = g.userData.partId === selected && !swimming ? 0 : Math.sin(ctx.t*1.3 + g.id)*0.12; hand.userData.open(0.5 + 0.5*Math.sin(ctx.t*2 + g.id)); };
+      return g; }},
+  wing:{name:'Wing', cat:'Limbs', cost:25, agi:1, glide:1, alignT:true, bias:[0,0.5,-0.4],
+    build(c){ const g = new THREE.Group(), piv = new THREE.Group(); g.add(piv);
+      const sh = new THREE.Shape();
+      sh.moveTo(0.22,0); sh.quadraticCurveTo(0.34,0.72,0.06,1.25); sh.lineTo(-0.12,1.12);
+      sh.quadraticCurveTo(-0.26,0.92,-0.5,0.78); sh.quadraticCurveTo(-0.42,0.4,-0.46,0); sh.lineTo(0.22,0);
+      const geo = new THREE.ShapeGeometry(sh, 16); geo.rotateY(-PI/2);
+      piv.add(mesh(geo, M(c.light,{transparent:true, opacity:0.75, side:THREE.DoubleSide, roughness:0.35})));
+      const bm = M(c.c2);
+      const bone = (A,B,r) => { const d = B.clone().sub(A), m = mesh(cyl(r*0.7,r,d.length(),8), bm); m.position.copy(A).addScaledVector(d,0.5); m.quaternion.setFromUnitVectors(UP, d.normalize()); piv.add(m); };
+      const k1 = new V(0,0.68,0.3), k2 = new V(0,1.25,0.06);
+      bone(new V(0,0,0.15), k1, 0.05); bone(k1, k2, 0.035); bone(k1, new V(0,0.8,-0.5), 0.02); bone(k1, new V(0,0.45,-0.45), 0.02);
+      piv.add(mesh(sph(0.09), bm));
+      // flaps hard in the air, folds back along the body when walking, paddles gently in water
+      g.userData.anim = ctx => {
+        let flap, fold;
+        if(ctx.land){ if(ctx.air){ flap = Math.sin(ctx.t*13)*0.85; fold = 0; } else { flap = Math.sin(ctx.t*2 + g.id)*0.04; fold = -1.15; } }
+        else { flap = Math.sin(ctx.ph*4 + g.id)*(0.25 + ctx.swim*0.4); fold = -0.2; }
+        const k = ctx.dt ? 1 - Math.exp(-14*ctx.dt) : 1;
+        piv.rotation.z += (flap - piv.rotation.z)*k; piv.rotation.x += (fold - piv.rotation.x)*k;
+      };
+      return g; }},
+  tail:{name:'Tail', cat:'Limbs', cost:15, agi:1, alignT:true, bias:[0,0.3,-2],
+    build(c){ const g = new THREE.Group(), mat = M(c.c2,{roughness:0.45});
+      // a chain that lags behind the body's motion (world-space follow-through), drawn as one smooth tube
+      const N = 14, RS = 10, LEN = 1.3, pos = new Float32Array(((N+1)*RS+1)*3), idx = [];
+      for(let i=0;i<N;i++) for(let j=0;j<RS;j++){ const a = i*RS+j, b = i*RS+(j+1)%RS, cc = (i+1)*RS+j, d = (i+1)*RS+(j+1)%RS; idx.push(a,cc,b, b,cc,d); }
+      const tip = (N+1)*RS; for(let j=0;j<RS;j++) idx.push(N*RS+j, tip, N*RS+(j+1)%RS);
+      const geo = new THREE.BufferGeometry(), attr = new THREE.BufferAttribute(pos,3); attr.setUsage(THREE.DynamicDrawUsage);
+      geo.setAttribute('position', attr); geo.setIndex(idx);
+      const tube = mesh(geo, mat); tube.frustumCulled = false; g.add(tube);
+      const base = mesh(sph(0.16), mat); base.scale.y = 0.6; g.add(base);
+      const P = [], L = Array.from({length:N+1}, () => new V()), inv = new THREE.Matrix4(), bw = new V(), dw = new V(), sw2 = new V(), T = new V(), S = new V(), O = new V(), REF = new V(0,0,1);
+      function update(ctx){
+        g.updateWorldMatrix(true, false); inv.copy(g.matrixWorld).invert();
+        const ws = new V().setFromMatrixScale(g.matrixWorld).x, seg = LEN/N*ws;
+        bw.setFromMatrixPosition(g.matrixWorld); dw.set(0,1,0).transformDirection(g.matrixWorld); sw2.set(1,0,0).transformDirection(g.matrixWorld);
+        if(!P.length || P[0].distanceTo(bw) > LEN*ws*2){ P.length = 0; for(let i=0;i<=N;i++) P.push(bw.clone().addScaledVector(dw, seg*i)); }
+        P[0].copy(bw);
+        for(let i=1;i<=N;i++){
+          const want = P[i-1].clone().addScaledVector(dw, seg).addScaledVector(sw2, Math.sin(ctx.t*2.6 - i*0.45)*0.012*i*ws);
+          if(ctx.land) want.y -= 0.01*i*ws;
+          const k = ctx.dt ? 1 - Math.exp(-(16 - i*0.7)*ctx.dt) : 1;
+          P[i].lerp(want, k);
+          const d = P[i].clone().sub(P[i-1]); P[i].copy(P[i-1]).addScaledVector(d.normalize(), seg);
+        }
+        for(let i=0;i<=N;i++) L[i].copy(P[i]).applyMatrix4(inv);
+        for(let i=0;i<=N;i++){
+          const k = i/N, r = 0.13*Math.pow(1-k,0.8) + 0.012;
+          T.subVectors(L[Math.min(N,i+1)], L[Math.max(0,i-1)]).normalize();
+          S.crossVectors(T, REF); if(S.lengthSq() < 1e-6) S.set(1,0,0); S.normalize(); O.crossVectors(S, T);
+          for(let j=0;j<RS;j++){ const an = j/RS*2*PI, cs = Math.cos(an)*r, sn = Math.sin(an)*r, o = (i*RS+j)*3;
+            pos[o] = L[i].x + S.x*cs + O.x*sn; pos[o+1] = L[i].y + S.y*cs + O.y*sn; pos[o+2] = L[i].z + S.z*cs + O.z*sn; }
+        }
+        pos[tip*3] = L[N].x + T.x*0.02; pos[tip*3+1] = L[N].y + T.y*0.02; pos[tip*3+2] = L[N].z + T.z*0.02;
+        attr.needsUpdate = true; geo.computeVertexNormals(); geo.computeBoundingSphere();
+      }
+      g.userData.anim = update;
+      return g; }},
+  horn:{name:'Horn', cat:'Weapons', cost:15, atk:2, alignT:true, bias:[0,0.4,0.9],
+    build(c){ const g = new THREE.Group(), bm = M(BONE,{roughness:0.35}), dm = M(0xb9ad8f,{roughness:0.5});
+      const pts = []; for(let i=0;i<=7;i++){ const a = i/7*1.0; pts.push(new V(0, Math.sin(a)*0.55, (1 - Math.cos(a))*0.45)); }
+      for(let i=0;i<7;i++){ const A = pts[i], B = pts[i+1], d = B.clone().sub(A), r0 = 0.09*(1 - i/7) + 0.012, r1 = 0.09*(1 - (i+1)/7) + 0.008;
+        const m = mesh(cyl(r1, r0, d.length()+0.01, 10), i%2 ? dm : bm); m.position.copy(A).addScaledVector(d,0.5); m.quaternion.setFromUnitVectors(UP, d.normalize()); g.add(m); }
+      const tipc = mesh(cone(0.012,0.06,8), bm); tipc.position.copy(pts[7]); g.add(tipc);
+      g.add(mesh(sph(0.1), M(c.c2)));
+      return g; }},
+  ear:{name:'Ear', cat:'Senses', cost:8, sight:1, alignT:true, bias:[0,0.6,-0.4],
+    build(c){ const g = new THREE.Group(), piv = new THREE.Group(); g.add(piv);
+      const outer = mesh(cone(0.13,0.42,14), M(c.c2)); outer.scale.z = 0.35; outer.position.y = 0.21; piv.add(outer);
+      const inner = mesh(cone(0.08,0.3,12), M(0xe6a3a8,{roughness:0.6})); inner.scale.z = 0.25; inner.position.set(0,0.18,0.035); piv.add(inner);
+      const st = {tw:rand(1,4), k:0};
+      // twitches now and then, and slowly turns toward what the creature is looking at
+      g.userData.anim = ctx => {
+        st.tw -= ctx.dt; if(st.tw < 0){ st.k = 1; st.tw = rand(2,5); }
+        st.k = Math.max(0, st.k - ctx.dt*5);
+        piv.rotation.x = -0.2 + Math.sin(st.k*PI)*0.45;
+        if(ctx.dt){ g.updateWorldMatrix(true,false); const lp = g.worldToLocal(ctx.look.clone());
+          piv.rotation.y += (clamp(Math.atan2(lp.x, lp.z), -0.7, 0.7) - piv.rotation.y)*Math.min(1, ctx.dt*4); }
+      };
+      return g; }},
+  eye:{name:'Eye', cat:'Senses', cost:5, sight:1, bias:[0,0,0.5],
+    build(c){ const g = new THREE.Group(), e = buildEye(g, c, 0.04);
+      g.userData.anim = ctx => eyeAnim(e, ctx); return g; }},
+  stalk:{name:'Stalk eye', cat:'Senses', cost:10, sight:2, bias:[0,0,0.3],
+    build(c){ const g = new THREE.Group(), p = new THREE.Object3D(); g.add(p);
+      const st = mesh(cyl(0.03,0.05,0.4,8), M(c.c2)); st.position.y = 0.2; p.add(st);
+      const e = buildEye(p, c, 0.44); e.ball.scale.setScalar(0.85);
+      g.userData.anim = ctx => { p.rotation.z = Math.sin(ctx.t*1.7 + g.id)*0.18; p.rotation.x = Math.cos(ctx.t*1.3 + g.id)*0.12; eyeAnim(e, ctx); e.ball.scale.x = e.ball.scale.z = 0.85; e.ball.scale.y *= 0.85; };
+      return g; }},
+};
+const CATS = ['Mouths','Movement','Limbs','Weapons','Senses'];
+const DESC = {
+  filter:'Strains drifting plant bits from the water. Lets you eat plants, making you a herbivore.',
+  jaw:'Snapping mandibles that bite chunks out of other cells. Lets you eat meat.',
+  proboscis:'A long piercing tube for stabbing prey. Lets you eat meat.',
+  sucker:'Latches onto any cell you touch and drains its health to heal you. Lets you eat meat.',
+  flagellum:'A whip-like tail that drives you forward with fast waves. Best placed at the back.',
+  cilia:'Rows of tiny beating hairs that give gentle thrust and help you turn.',
+  fin:'A flexible membrane that steers. Put a pair on the sides, or one on top as a dorsal fin.',
+  jet:'Squirts water out the back for the biggest burst of speed.',
+  spike:'A sharp spine that hurts anything you ram, and anything that bumps into you.',
+  poison:'A pulsing sac of toxins that makes your rams hit much harder.',
+  electric:'Stores charge and shocks cells on contact for heavy damage.',
+  arm:'A jointed arm with clawed hands. On land the arms swing as you walk and swipe at whatever you attack.',
+  wing:'A bat-like wing. Folds back while walking, flaps when you jump. Hold Space in the air to glide.',
+  tail:'A flexible tail that swings behind you and lags through turns. Helps balance and agility.',
+  horn:'A curved horn for ramming. Put one or a pair on the head.',
+  ear:'An ear that twitches and turns toward whatever you are looking at.',
+  leg:'A jointed leg for walking on land. Feet plant and step on their own. Place pairs on the lower sides of the body.',
+  eye:'A simple eye. More eyes let you spot food and danger from farther away.',
+  stalk:'An eye on a swaying stalk that sees farther than a regular eye.',
+};
+
+
+// ---------- part instances ----------
+const inst = new Map(); // id -> {main, twin}
+function colors(){ const c2 = new THREE.Color(C.body.c2), l = new THREE.Color(C.body.c1).lerp(new THREE.Color(0xffffff),0.45); return {c2, light:l}; }
+function makeGroup(p, twin){ const g = PARTS[p.type].build(colors(), p, twin); g.userData.partId = p.id; g.traverse(o => o.userData.partId = p.id); return g; }
+function syncParts(full){
+  if(full){ for(const v of inst.values()){ partsGroup.remove(v.main); if(v.twin) partsGroup.remove(v.twin); } inst.clear(); }
+  for(const [id,v] of inst){ if(!C.parts.find(p => p.id===id)){ partsGroup.remove(v.main); if(v.twin) partsGroup.remove(v.twin); inst.delete(id); } }
+  for(const p of C.parts){
+    let v = inst.get(p.id);
+    if(!v){ v = {main:makeGroup(p)}; partsGroup.add(v.main); inst.set(p.id,v); }
+    if(p.sym && !v.twin){ v.twin = makeGroup(p, true); v.twin.userData.isTwin = true; v.twin.traverse(o => o.userData.isTwin = true); partsGroup.add(v.twin); }
+    if(!p.sym && v.twin){ partsGroup.remove(v.twin); v.twin = null; }
+    place(v.main, p, false); if(v.twin) place(v.twin, p, true);
+    v.main.userData.deco = !!p.deco; if(v.twin) v.twin.userData.deco = !!p.deco;
+  }
+  edDirty = true;
+}
+const UP = new V(0,1,0);
+const edLegs = new THREE.Group(); scene.add(edLegs);
+let edSelPrev = null;
+let edWalker = null, edDirty = true, edGroundY = -1.54;
+function clearEdLegs(){
+  for(const o of edLegs.children.slice()) edLegs.remove(o);
+  partsGroup.traverse(o => { if(o.userData.isLeg || o.userData.isArm) o.visible = true; });
+  edWalker = null;
+}
+function rebuildEdLegs(){
+  clearEdLegs(); edDirty = false;
+  const y0 = cre.position.y; cre.position.y = 0; cre.updateMatrixWorld(true);
+  // the body stays put on its dish; legs stretch or shrink to reach it
+  edGroundY = -STAND_H; dish.position.y = 0;
+  const sp = C.parts.find(x => x.id===selected);
+  const w = makeWalker(cre, {parent:edLegs, ground:() => edGroundY, legsOnly:true, H:STAND_H});
+  cre.position.y = y0;
+  if(w.legs.length) edWalker = w;
+}
+function place(g, p, mirror){
+  const th = mirror ? -p.th : p.th, f = frame(p.u, th), b = PARTS[p.type].bias;
+  const bias = new V().addScaledVector(XA, mirror?-b[0]:b[0]).addScaledVector(f.up, b[1]).addScaledVector(f.T, b[2]);
+  const dir = f.n.clone().addScaledVector(bias, 0.5).normalize();
+  g.position.copy(f.p).addScaledVector(f.n, -0.03);
+  g.quaternion.setFromUnitVectors(UP, dir);
+  // spin the part around its own axis: fins keep their local z along the body (forward),
+  // everything else keeps its local x on the creature's left-right axis
+  const alignT = PARTS[p.type].alignT;
+  const ref = alignT ? f.T : XA, la = new V(alignT?0:1, 0, alignT?1:0).applyQuaternion(g.quaternion);
+  const want = ref.clone().addScaledVector(dir, -ref.dot(dir));
+  if(want.lengthSq() > 0.02){ want.normalize();
+    const ang = Math.atan2(new V().crossVectors(la, want).dot(dir), la.dot(want));
+    g.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(dir, ang)); }
+  g.scale.setScalar(p.s);
+}
+
+// ---------- stats ----------
+function budget(){ return BASE_BUDGET + (C.earned||0); }
+function partCount(p){ return p.sym ? 2 : 1; }
+function spent(){ return C.parts.reduce((a,p) => a + PARTS[p.type].cost*partCount(p), 0); }
+function calcStats(){
+  const s = {Speed:0, Walk:0, Agility:0, Attack:0, Sight:0}; let herb = false, carn = false;
+  for(const p of C.parts){ const d = PARTS[p.type], n = partCount(p);
+    s.Speed += (d.spd||0)*n; s.Walk += (p.deco ? 0 : (d.walk||0))*n; s.Agility += (d.agi||0)*n; s.Attack += (d.atk||0)*n; s.Sight += (d.sight||0)*n;
+    if(d.diet==='herb') herb = true; if(d.diet==='carn') carn = true; }
+  const diet = herb && carn ? 'Omnivore — eats plants and meat' : herb ? 'Herbivore — eats plants' : carn ? 'Carnivore — eats meat' : 'No mouth yet — add one to eat';
+  return {s, diet};
+}
+function renderStats(){
+  const sp = spent(), {s, diet} = calcStats();
+  $('dnaBox').textContent = `${budget() - sp} of ${budget()} left`;
+  $('dnaBar').firstElementChild.style.width = clamp(sp/budget()*100,0,100) + '%';
+  $('diet').textContent = diet;
+  $('diet').style.color = diet.startsWith('No') ? 'var(--coral)' : 'var(--ink)';
+  const LBL = {Speed:'Swim speed', Walk:'Walk speed', Agility:'Agility', Attack:'Attack', Sight:'Sight'};
+  $('stats').innerHTML = Object.entries(s).map(([k,v]) => `<div class="stat"><span>${LBL[k]||k}</span><div class="meter"><i style="width:${Math.min(100,v/10*100)}%"></i></div><b>${v}</b></div>`).join('');
+  for(const b of document.querySelectorAll('.pbtn')){ const d = PARTS[b.dataset.type]; const no = d.cost > budget() - sp; b.classList.toggle('dis', no); b.setAttribute('aria-disabled', no); }
+}
+
+// ---------- UI build ----------
+$('left').innerHTML = CATS.map(cat => `<h3>${cat}</h3><div class="grid">` +
+  Object.entries(PARTS).filter(([,d]) => d.cat===cat).map(([k,d]) =>
+    `<button class="pbtn" data-type="${k}" aria-label="${d.name}, ${d.cost} DNA"><img data-thumb="${k}" alt="" draggable="false">${d.name}<small>${d.cost} DNA</small></button>`).join('') + '</div>').join('');
+function syncInputs(){
+  $('name').value = C.name; $('flat').value = C.body.flat;
+  $('c1').value = C.body.c1; $('c2').value = C.body.c2; $('pat').value = C.body.pat;
+}
+
+let toastT;
+function toast(msg){ const t = $('toast'); t.textContent = msg; t.style.opacity = 1; clearTimeout(toastT); toastT = setTimeout(() => t.style.opacity = 0, 2200); }
+
+// undo
+const undoStack = [];
+function pushUndo(){ undoStack.push(JSON.stringify(C)); if(undoStack.length > 60) undoStack.shift(); }
+function undo(){ if(!undoStack.length) return; C = JSON.parse(undoStack.pop()); selected = null; selBone = null; rebuildAll(true); }
+function rebuildAll(fullParts){ buildBody(); syncParts(fullParts); syncInputs(); renderStats(); renderSel(); persist(); queueThumbs(); }
+
+// ---------- palette thumbnails: each button shows the real 3D part in the creature's colors ----------
+const thumbR = new THREE.WebGLRenderer({antialias:true, alpha:true, preserveDrawingBuffer:true});
+thumbR.setPixelRatio(Math.min(devicePixelRatio,2)); thumbR.setSize(168,136);
+thumbR.toneMapping = THREE.ACESFilmicToneMapping; thumbR.toneMappingExposure = 1.2;
+const tScene = new THREE.Scene(), tCam = new THREE.PerspectiveCamera(30, 84/68, 0.01, 50);
+tScene.add(new THREE.HemisphereLight(0xe8f0ff, 0x1a1c22, 0.8));
+{ const l = new THREE.DirectionalLight(0xffffff, 0.9); l.position.set(2,4,3); tScene.add(l); }
+let thumbTimer = null, lastThumbKey = '';
+function queueThumbs(){ clearTimeout(thumbTimer); thumbTimer = setTimeout(renderThumbs, 120); }
+function renderThumbs(){
+  const key = C.body.c1 + C.body.c2; if(key === lastThumbKey) return; lastThumbKey = key;
+  const col = colors(), box = new THREE.Box3(), size = new V(), ctr = new V();
+  const capMat = new THREE.MeshStandardMaterial({color:C.body.c1, roughness:0.4});
+  for(const type of Object.keys(PARTS)){
+    const g = PARTS[type].build(col);
+    g.updateMatrixWorld(true); box.setFromObject(g); box.getSize(size); box.getCenter(ctr);
+    const cap = mesh(new THREE.SphereGeometry(0.5,32,16,0,2*PI,0,0.55), capMat); cap.position.y = -0.43;
+    const grp = new THREE.Group(); grp.add(cap, g); tScene.add(grp);
+    const r = Math.max(size.x, size.y, size.z, 0.35);
+    const dist = r*2.3 + 0.25;
+    tCam.position.set(ctr.x + dist*0.55, ctr.y + dist*0.35, ctr.z + dist*0.75); tCam.lookAt(ctr.x, ctr.y*0.9, ctr.z);
+    grp.updateMatrixWorld(true);
+    if(g.userData.anim) g.userData.anim({t:0.7, ph:0.7, turn:0, dt:0, swim:0.3, land:false, air:false, look:tCam.position.clone()});
+    thumbR.render(tScene, tCam);
+    const img = document.querySelector(`img[data-thumb="${type}"]`); if(img) img.src = thumbR.domElement.toDataURL('image/png');
+    tScene.remove(grp);
+    grp.traverse(o => { if(o.geometry) o.geometry.dispose(); if(o.material && o.material!==capMat) o.material.dispose(); });
+  }
+  capMat.dispose();
+}
+function bodyChanged(){ buildBody(); syncParts(false); persist(); }
+
+// body inputs: one undo step per drag
+let bodyEditing = false;
+function beginBody(){ if(!bodyEditing){ pushUndo(); bodyEditing = true; } }
+document.addEventListener('change', () => { bodyEditing = false; });
+$('flat').addEventListener('input', e => { beginBody(); C.body.flat = +e.target.value; bodyChanged(); });
+$('light').value = R.toneMappingExposure;
+$('light').addEventListener('input', e => { R.toneMappingExposure = +e.target.value; try { localStorage.setItem('cellCreator.light2', e.target.value); } catch(err){} });
+
+$('addHead').onclick = () => addEndBone(1);
+$('addTail').onclick = () => addEndBone(-1);
+for(const id of ['c1','c2']) $(id).addEventListener('input', e => { beginBody(); C.body[id] = e.target.value; buildBody(); syncParts(true); persist(); queueThumbs(); });
+$('pat').addEventListener('change', e => { pushUndo(); C.body.pat = e.target.value; buildBody(); persist(); });
+$('name').addEventListener('input', e => { C.name = e.target.value || 'Unnamed'; persist(); });
+
+// ---------- selection panel ----------
+let selected = null; // part id
+let selBone = null, hoverBone = null; // bone index
+const marker = mesh(new THREE.TorusGeometry(0.24,0.025,8,32), new THREE.MeshBasicMaterial({color:0xffd25a}));
+marker.visible = false; cre.add(marker);
+function renderSel(){
+  updateHandleColors();
+  if(selBone!=null && C.body.spine[selBone]){
+    const n = C.body.spine.length, b = C.body.spine[selBone];
+    const label = selBone===n-1 ? 'Head bone' : selBone===0 ? 'Tail bone' : `Spine bone ${selBone+1} of ${n}`;
+    $('sel').innerHTML = `<h3>Selected bone</h3><b>${label}</b>
+      <label class="sl">Thickness <input type="range" id="bsize" min="0.2" max="1.6" step="0.01" value="${b.r}"></label>
+      <div class="cols" style="margin-top:8px"><button id="bsplit" ${n>=MAX_BONES||selBone===n-1?'disabled':''}>Split toward head</button><button id="bdel" style="color:var(--coral)" ${n<=MIN_BONES?'disabled':''}>Delete</button></div>`;
+    $('bsize').oninput = e => { beginBody(); b.r = +e.target.value; spineChanged(false); };
+    $('bsplit').onclick = () => { const a = C.body.spine[selBone], c = C.body.spine[selBone+1]; pushUndo();
+      C.body.spine.splice(selBone+1, 0, {y:(a.y+c.y)/2, z:(a.z+c.z)/2, r:(a.r+c.r)/2}); selBone++; spineChanged(true); };
+    $('bdel').onclick = deleteBone;
+    return;
+  }
+  const p = C.parts.find(x => x.id===selected);
+  if(!p){ $('sel').innerHTML = '<h3>Selected part</h3><p style="font-size:13px;color:var(--mute);margin:4px 0">Click a part on the cell to move or delete it. Scroll over a part to resize it. Drag it off the cell to remove it.</p>'; return; }
+  const d = PARTS[p.type];
+  $('sel').innerHTML = `<h3>Selected part</h3><b>${d.name}</b>${p.sym?' <small style="display:inline;color:var(--mute)">(mirrored pair)</small>':''}
+    <label class="sl">Size <input type="range" id="psize" min="0.5" max="1.8" step="0.01" value="${p.s}"></label>
+    ${p.type==='leg' ? `<label class="sl" style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="pdeco" ${p.deco?'checked':''} style="width:18px;height:18px;accent-color:var(--accent)"> Decoration only (doesn't reach the ground or help walking)</label>` : ''}
+    ${LIMB_J[p.type] ? `<p style="font-size:12.5px;color:var(--mute);margin:8px 0 0">Drag the gold joint handles to shape this ${d.name.toLowerCase()}.</p><button id="pjr" style="margin-top:6px;width:100%">Reset joints</button>` : ''}
+    <div class="cols" style="margin-top:8px"><button id="psym">${p.sym?'Unmirror':'Mirror'}</button><button id="pdel" style="color:var(--coral)">Delete</button></div>`;
+  if($('pdeco')) $('pdeco').onchange = e => { pushUndo(); p.deco = e.target.checked; syncParts(false); renderStats(); persist(); };
+  $('psize').oninput = e => { beginBody(); p.s = +e.target.value; syncParts(false); persist(); };
+  $('psym').onclick = () => {
+    if(!p.sym && budget() - spent() < d.cost) return toast('Not enough DNA to mirror');
+    pushUndo(); p.sym = !p.sym; if(p.sym && Math.abs(Math.sin(p.th)) < 0.12) p.th = 0.5; rebuildAll(false);
+  };
+  $('pdel').onclick = deleteSelected;
+  if($('pjr')) $('pjr').onclick = () => { if(!p.joints) return; pushUndo(); delete p.joints; rebuildPart(p.id); persist(); SFX.click(); };
+}
+function deleteBone(){
+  if(selBone==null || C.body.spine.length<=MIN_BONES) return;
+  pushUndo(); C.body.spine.splice(selBone,1); selBone = null; spineChanged(true); SFX.boneDel();
+}
+function spineChanged(panel){ buildBody(); syncParts(false); persist(); if(panel) renderSel(); else updateHandleColors(); }
+function addEndBone(side){
+  SFX.boneAdd();
+  const sp = C.body.spine, n = sp.length;
+  if(n>=MAX_BONES) return toast('Spine is at its maximum length');
+  const e = side>0 ? sp[n-1] : sp[0], q = side>0 ? sp[n-2] : sp[1];
+  const d = new V(0, e.y-q.y, e.z-q.z); if(d.lengthSq()<1e-4) d.set(0,0,side); d.setLength(0.55);
+  pushUndo();
+  const nb = {y:+(e.y+d.y).toFixed(3), z:+(e.z+d.z).toFixed(3), r:+(e.r*0.85).toFixed(2)};
+  if(side>0){ sp.push(nb); selBone = sp.length-1; } else { sp.unshift(nb); selBone = 0; }
+  selected = null; spineChanged(true);
+}
+function deleteSelected(){ if(selected==null) return; SFX.remove(); pushUndo(); C.parts = C.parts.filter(p => p.id!==selected); selected = null; rebuildAll(false); }
+
+// ---------- placing / picking ----------
+let placing = null, ghost = null, ghostTwin = null, mirror = true;
+function setPlacing(type){
+  clearGhost();
+  document.querySelectorAll('.pbtn').forEach(b => b.classList.toggle('on', b.dataset.type===type));
+  placing = type;
+  if(!type){ setHint(); return; }
+  const fake = {id:-1,type};
+  ghost = makeGroup(fake); ghostTwin = makeGroup(fake, true);
+  for(const g of [ghost, ghostTwin]){ g.traverse(o => { o.raycast = () => {}; if(o.material){ o.material = o.material.clone(); o.material.transparent = true; o.material.opacity = 0.55; } }); g.visible = false; partsGroup.add(g); }
+  setHint(`Click on the cell to place a ${PARTS[type].name.toLowerCase()} · Shift-click to keep placing · Right-click or Esc to cancel`);
+}
+function clearGhost(){ for(const g of [ghost, ghostTwin]) if(g) partsGroup.remove(g); ghost = ghostTwin = null; }
+function setHint(t){ $('hint').textContent = t || 'Drag the white bones to reshape · Scroll on a bone to fatten it · Drag the yellow end arrows out to add bones, in to remove them · Drag a part from the left onto the cell (or click it, then click the cell) · Scroll on a part to resize it · Parts snap to the center line (hold Alt to place freely) · Drag a part off the cell to remove it · Drag empty space to orbit'; }
+$('left').addEventListener('click', e => { if(suppressClick) return; const b = e.target.closest('.pbtn'); if(!b) return; if(b.classList.contains('dis')){ SFX.nope(); toast('Not enough DNA'); return; } setPlacing(placing===b.dataset.type ? null : b.dataset.type); });
+
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+function setNdc(e){ ndc.set(e.clientX/innerWidth*2-1, -(e.clientY/innerHeight)*2+1); ray.setFromCamera(ndc, camera); }
+// surface hit -> (u, th) from the grid coordinates of the hit triangle
+function hitBody(){
+  const h = ray.intersectObject(bodyMesh)[0]; if(!h || !h.face) return null;
+  const loc = bodyMesh.worldToLocal(h.point.clone()), pa = bodyMesh.geometry.attributes.position;
+  const ids = [h.face.a, h.face.b, h.face.c];
+  const tri = new THREE.Triangle(...ids.map(i => new V().fromBufferAttribute(pa,i)));
+  const bc = new V(); tri.getBarycoord(loc, bc);
+  const g = ids.map(i => ({u:Math.floor(i/NT)/NU, th:(i%NT)/NT*2*PI}));
+  for(let k=1;k<3;k++){ while(g[k].th-g[0].th > PI) g[k].th -= 2*PI; while(g[k].th-g[0].th < -PI) g[k].th += 2*PI; }
+  const w = [bc.x, bc.y, bc.z];
+  let u = 0, th = 0; for(let k=0;k<3;k++){ u += g[k].u*w[k]; th += g[k].th*w[k]; }
+  return {u:clamp(u,0,1), th:Math.atan2(Math.sin(th), Math.cos(th)), dist:h.distance};
+}
+const shown = o => { for(; o; o = o.parent) if(!o.visible) return false; return true; };
+function hitPart(){
+  const h = ray.intersectObjects([...partsGroup.children, ...edLegs.children], true).find(h => h.object.userData.partId > 0 && shown(h.object));
+  return h ? {id:h.object.userData.partId, twin:!!h.object.userData.isTwin, dist:h.distance} : null;
+}
+
+// dragging a part off the body: it floats with the cursor, tinted red, and is removed on release
+function tintPart(id, on){
+  const v = inst.get(id); if(!v) return;
+  for(const g of [v.main, v.twin]) if(g) g.traverse(o => { if(o.material && o.material.emissive) o.material.emissive.setHex(on ? 0x8a1010 : 0x000000); });
+}
+function floatPart(d){
+  const v = inst.get(d.id); if(!v) return;
+  if(!d.off){ d.off = true; clearEdLegs(); tintPart(d.id, true); setHint('Release to remove this part · move back onto the cell to keep it'); }
+  const pt = ray.ray.origin.clone().addScaledVector(ray.ray.direction, camera.position.distanceTo(cre.position));
+  const l = cre.worldToLocal(pt);
+  const a = d.twin ? v.twin : v.main, b = d.twin ? v.main : v.twin;
+  a.position.copy(l);
+  if(b){ b.position.set(-l.x, l.y, l.z); }
+}
+
+// ---------- limb joints: gold handles on the selected leg or arm ----------
+const jointViz = new THREE.Group(); scene.add(jointViz);
+const jGeo = new THREE.SphereGeometry(0.085,16,12);
+let jHandles = [], hoverJoint = null;
+function rebuildPart(id){ const v = inst.get(id); if(v){ partsGroup.remove(v.main); if(v.twin) partsGroup.remove(v.twin); inst.delete(id); } syncParts(false); }
+function selectedLimb(){ const p = !swimming && !inMenu && C.parts.find(x => x.id===selected); return p && LIMB_J[p.type] ? p : null; }
+function updateJointViz(){ try { updateJointVizInner(); } catch(err){ jointViz.visible = false; jHandles = []; console.warn(err); } }
+function updateJointVizInner(){
+  const p = selectedLimb();
+  jointViz.visible = !!p && !(drag && drag.off);
+  if(!jointViz.visible){ jHandles = []; return; }
+  const v = inst.get(p.id), keys = Object.keys(LIMB_J[p.type]);
+  const groups = [[v.main, false]]; if(v.twin) groups.push([v.twin, true]);
+  const need = groups.length*keys.length;
+  while(jointViz.children.length < need*2){
+    const h = mesh(jGeo, new THREE.MeshBasicMaterial({color:0xffd25a, depthTest:false, transparent:true})); h.renderOrder = 15; jointViz.add(h);
+    const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new V(), new V()]), new THREE.LineBasicMaterial({color:0xffd25a, transparent:true, opacity:0.7, depthTest:false})); l.renderOrder = 14; jointViz.add(l);
+  }
+  jHandles = []; let n = 0;
+  for(const [g, tw] of groups){
+    g.updateWorldMatrix(true, false);
+    const rec = legRecord(p.id, tw);
+    // handles sit exactly on the drawn leg (hip, IK knee, planted foot)
+    let prev = rec && rec.hipW ? rec.hipW.clone() : g.getWorldPosition(new V());
+    g.userData.joints.forEach((j, i) => {
+      const w = rec && rec.kneeW ? (i === 0 ? rec.kneeW : rec.footW).clone() : g.localToWorld(j.clone());
+      const h = jointViz.children[n*2], l = jointViz.children[n*2+1];
+      h.position.copy(w); h.visible = true; h.userData = {key:keys[i], twin:tw, id:p.id};
+      h.material.color.setHex(hoverJoint && hoverJoint.key===keys[i] && hoverJoint.twin===tw ? 0x8ab4f8 : 0xffd25a);
+      l.geometry.setFromPoints([prev, w]); l.visible = true; prev = w;
+      jHandles.push(h); n++;
+    });
+  }
+  for(let i=n*2;i<jointViz.children.length;i++) jointViz.children[i].visible = false;
+}
+function legRecord(id, twin){ return edWalker ? edWalker.legs.find(l => l.id===id && l.twin===twin) : null; }
+// forgiving pick: the nearest handle within a few pixels of the cursor ray
+function hitJoint(){
+  if(!jointViz.visible || !jHandles.length) return null;
+  let best = null, bd = Infinity;
+  for(const h of jHandles){
+    const camD = h.position.distanceTo(camera.position), d = ray.ray.distanceToPoint(h.position);
+    if(d < Math.max(0.1, 0.03*camD) && camD < bd){ bd = camD; best = h; }
+  }
+  return best ? best.userData : null;
+}
+function dragJoint(d){
+  const p = C.parts.find(x => x.id===d.id); if(!p) return;
+  const rec = p.type==='leg' ? legRecord(p.id, d.twin) : null;
+  // a fitted foot slides along the ground; everything else moves in the plane facing the camera
+  const plane = rec && d.joint==='foot' ? new THREE.Plane(new V(0,1,0), -edGroundY) : d.plane;
+  const pt = new V(); if(!ray.ray.intersectPlane(plane, pt)) return;
+  const v = inst.get(p.id), g = d.twin ? v.twin : v.main; if(!g) return;
+  const loc = g.worldToLocal(pt.clone()).multiplyScalar(1/(rec ? rec.k : 1)); if(d.twin) loc.x = -loc.x;
+  const keys = Object.keys(LIMB_J[p.type]), J = jointsOf(p, p.type, false), i = keys.indexOf(d.joint);
+  const base = i === 0 ? new V() : J[keys[i-1]];
+  const off = loc.clone().sub(base), len = clamp(off.length(), 0.08, 3); off.setLength(len);
+  const nv = base.clone().add(off);
+  // only the dragged joint moves; the foot/hand stays where it is, so a knee or elbow can go anywhere
+  p.joints = p.joints || {};
+  keys.forEach((k, idx) => { const cur = J[k]; if(idx === i) cur.copy(nv); p.joints[k] = [+cur.x.toFixed(3), +cur.y.toFixed(3), +cur.z.toFixed(3)]; });
+  rebuildPart(p.id); rebuildEdLegs();
+}
+
+// ---------- spine bones ----------
+const spineViz = new THREE.Group(); spineViz.renderOrder = 10; cre.add(spineViz);
+const handleGeo = new THREE.SphereGeometry(0.1,16,12), ringGeo = new THREE.TorusGeometry(1,0.012,6,48), FWD = new V(0,0,1);
+let handles = [], arrows = [];
+const arrowGeo = new THREE.ConeGeometry(0.11,0.26,16);
+function buildSpineViz(){
+  for(const o of spineViz.children.slice()){ spineViz.remove(o); if(o.isLine) o.geometry.dispose(); if(o.material) o.material.dispose(); }
+  handles = []; arrows = [];
+  const sp = C.body.spine, n = sp.length;
+  for(const side of [-1,1]){
+    const {e, ep, dir} = endInfo(side);
+    const a = mesh(arrowGeo, new THREE.MeshBasicMaterial({color:0xffd25a, transparent:true, opacity:0.9, depthTest:false}));
+    a.material.userData.base = 0.9;
+    a.position.copy(ep).addScaledVector(dir, e.r*0.9 + 0.32);
+    a.quaternion.setFromUnitVectors(UP, dir); a.renderOrder = 13; a.userData.side = side;
+    spineViz.add(a); arrows.push(a);
+  }
+  const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(curve.getPoints(80)), new THREE.LineBasicMaterial({color:0xcfe0dc, transparent:true, opacity:0.35, depthTest:false}));
+  line.material.userData.base = 0.35; line.renderOrder = 10; spineViz.add(line);
+  sp.forEach((b,i) => {
+    const end = i===0 || i===n-1;
+    const m = mesh(handleGeo, new THREE.MeshBasicMaterial({color:0xffffff, transparent:true, opacity:0.85, depthTest:false}));
+    m.material.userData.base = 0.85;
+    m.position.set(0,b.y,b.z); m.scale.setScalar(end?1.25:1); m.renderOrder = 12; m.userData.bone = i;
+    spineViz.add(m); handles.push(m);
+    const ring = mesh(ringGeo, new THREE.MeshBasicMaterial({color:0xffffff, transparent:true, opacity:0.18, depthTest:false}));
+    ring.material.userData.base = 0.18;
+    ring.position.copy(m.position); ring.quaternion.setFromUnitVectors(FWD, curve.getTangent(i/(n-1)).normalize());
+    ring.scale.set(b.r, b.r*C.body.flat, 1); ring.renderOrder = 11; ring.raycast = () => {};
+    spineViz.add(ring);
+  });
+  updateHandleColors();
+}
+function updateHandleColors(){
+  handles.forEach((m,i) => m.material.color.setHex(i===selBone ? 0xffd25a : i===hoverBone ? 0x8ab4f8 : 0xe6eeec));
+  arrows.forEach(a => a.material.color.setHex(a.userData.side===hoverArrow ? 0x8ab4f8 : 0xffd25a));
+}
+let overBody = false, boneFade = 0, hoverArrow = null;
+function hitArrow(){
+  if(!$('showBones').checked) return null;
+  const h = ray.intersectObjects(arrows)[0];
+  return h ? h.object.userData.side : null;
+}
+function nearArrow(){
+  for(const a of arrows){ const w = a.getWorldPosition(new V()); if(ray.ray.distanceToPoint(w) < 0.45) return true; }
+  return false;
+}
+function hitBone(){
+  if(!$('showBones').checked) return null;
+  const h = ray.intersectObjects(handles)[0];
+  return h ? {i:h.object.userData.bone, dist:h.distance} : null;
+}
+// ray -> point on the creature's mid-plane (local x = 0)
+function rayOnMidPlane(){
+  const o = cre.worldToLocal(ray.ray.origin.clone()), d = cre.worldToLocal(ray.ray.origin.clone().add(ray.ray.direction)).sub(o);
+  if(Math.abs(d.x) < 1e-4) return null;
+  const s = -o.x/d.x; if(s < 0) return null;
+  return o.addScaledVector(d, s);
+}
+function dragBone(i){
+  const p = rayOnMidPlane(); if(!p) return i;
+  const sp = C.body.spine, b = sp[i];
+  b.y = +clamp(p.y,-2.5,2.5).toFixed(3); b.z = +clamp(p.z,-4.5,4.5).toFixed(3);
+  selBone = i;
+  return i;
+}
+// end arrows: drag outward to add bones, drag inward to remove them
+const STEP = 0.55;
+function endInfo(side){
+  const sp = C.body.spine, n = sp.length, e = side>0 ? sp[n-1] : sp[0], q = side>0 ? sp[n-2] : sp[1];
+  const dir = new V(0, e.y-q.y, e.z-q.z); if(dir.lengthSq() < 1e-6) dir.set(0,0,side); dir.normalize();
+  return {e, ep:new V(0,e.y,e.z), dir};
+}
+function dragArrow(side){
+  const p = rayOnMidPlane(); if(!p) return false;
+  p.x = 0;
+  const sp = C.body.spine;
+  let changed = false;
+  for(let guard=0; guard<12; guard++){
+    const {e, ep, dir} = endInfo(side), off = p.clone().sub(ep), proj = off.dot(dir);
+    if(proj > STEP + 0.12 && sp.length < MAX_BONES){
+      const step = off.clone(); step.setLength(STEP);
+      if(step.dot(dir) < STEP*0.3) step.copy(dir).multiplyScalar(STEP); // don't fold back on itself
+      const nb = {y:+(e.y+step.y).toFixed(3), z:+(e.z+step.z).toFixed(3), r:+Math.max(0.2, e.r*0.9).toFixed(2)};
+      if(side>0) sp.push(nb); else sp.unshift(nb);
+      changed = true;
+    } else if(proj < -STEP*0.5 && sp.length > MIN_BONES){
+      if(side>0) sp.pop(); else sp.shift();
+      changed = true;
+    } else break;
+  }
+  return changed;
+}
+let wheelUndo = false, wheelT;
+addEventListener('wheel', e => {
+  if(e.target !== cv || swimming) return;
+  setNdc(e);
+  const hp = hitPart(), hb = hitBone();
+  const useBone = hb && (!hp || hb.dist < hp.dist + 0.35);
+  if(!useBone && !hp) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  if(!wheelUndo){ pushUndo(); wheelUndo = true; }
+  clearTimeout(wheelT); wheelT = setTimeout(() => wheelUndo = false, 500);
+  const k = e.deltaY < 0 ? 1.06 : 1/1.06;
+  if(!useBone){
+    // scroll over a part resizes it (and its mirrored twin)
+    const p = C.parts.find(x => x.id===hp.id); if(!p) return;
+    p.s = +clamp(p.s*k, 0.5, 1.8).toFixed(3);
+    selected = p.id; selBone = null; syncParts(false); renderSel(); persist();
+    return;
+  }
+  const b = hb;
+  const bone = C.body.spine[b.i];
+  bone.r = +clamp(bone.r*(e.deltaY < 0 ? 1.06 : 1/1.06), 0.2, 1.6).toFixed(3);
+  selBone = b.i; selected = null; spineChanged(true);
+}, {capture:true, passive:false});
+const symOK = th => Math.abs(Math.sin(th)) > 0.12;
+// snap to the center line (top or bottom) so single, unmirrored parts sit exactly in the middle; hold Alt to place freely
+const SNAP = 0.24;
+let altHeld = false, snapOn = false, snapWas = false;
+addEventListener('keydown', e => { if(e.key==='Alt'){ altHeld = true; e.preventDefault(); } });
+addEventListener('keyup', e => { if(e.key==='Alt') altHeld = false; });
+addEventListener('blur', () => { altHeld = false; });
+function snapTh(th){
+  if(!altHeld && Math.abs(Math.sin(th)) < SNAP){ snapOn = true; return Math.cos(th) >= 0 ? 0 : PI; }
+  return th;
+}
+// snap to the very tip of the head (center of the face) or the tail, then to the center line
+function snapUV(h){
+  if(altHeld) return h;
+  const p = surf(h.u, h.th);
+  for(const end of [1, 0]){
+    if(Math.abs(h.u - end) > 0.2) continue;
+    const tip = surf(end, 0), rEnd = boneR(end);
+    if(p.distanceTo(tip) < Math.max(0.2, 0.45*rEnd)){ h.u = end; h.th = 0; snapOn = true; return h; }
+  }
+  h.th = snapTh(h.th);
+  return h;
+}
+function snapFeedback(){ if(snapOn && !snapWas) SFX.boneAdd(); snapWas = snapOn; }
+// glowing center-line guide shown while snapped
+const midGuide = new THREE.Group(); midGuide.visible = false; cre.add(midGuide);
+function buildMidGuide(){
+  for(const o of midGuide.children.slice()){ midGuide.remove(o); o.geometry.dispose(); o.material.dispose(); }
+  for(const th of [0, PI]){
+    const pts = [];
+    for(let i=0;i<=60;i++){ const u = i/60, f = frame(u, th); pts.push(f.p.addScaledVector(f.n, 0.03)); }
+    const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({color:0xffd25a, transparent:true, opacity:0.85, depthTest:false}));
+    l.renderOrder = 14; midGuide.add(l);
+  }
+}
+function updateGhost(){
+  if(!ghost) return;
+  const h = hitBody();
+  snapOn = false;
+  if(!h){ ghost.visible = ghostTwin.visible = false; snapFeedback(); return; }
+  snapUV(h); snapFeedback();
+  const p = {type:placing, u:h.u, th:h.th, s:1};
+  place(ghost, p, false); ghost.visible = true;
+  const tw = mirror && symOK(h.th);
+  ghostTwin.visible = tw; if(tw) place(ghostTwin, p, true);
+}
+
+// place the current part where the ray meets the body; returns true when placed
+function tryPlace(){
+  const h = hitBody(); if(!h || !placing) return false;
+  snapUV(h);
+  const d = PARTS[placing], sym = mirror && symOK(h.th), cost = d.cost*(sym?2:1);
+  if(C.parts.length >= MAX_PARTS){ toast('Part limit reached'); return false; }
+  if(cost > budget() - spent()){ toast('Not enough DNA'); return false; }
+  pushUndo();
+  const p = {id:nextId++, type:placing, u:h.u, th:h.th, s:1, sym};
+  C.parts.push(p); selected = p.id; selBone = null; rebuildAll(false); SFX.pop();
+  return true;
+}
+// drag a part straight from the palette onto the cell
+let menuDrag = null, suppressClick = false;
+// ---------- part info card on hover ----------
+const tip = $('tip');
+function showTip(btn){
+  const k = btn.dataset.type, d = PARTS[k], left = budget() - spent();
+  const chips = [];
+  if(d.diet) chips.push(`<span class="chip diet">Eats ${d.diet==='herb'?'plants':'meat'}</span>`);
+  for(const [key,label] of [['spd','Swim speed'],['walk','Walk speed'],['glide','Glide'],['agi','Agility'],['atk','Attack'],['sight','Sight']]) if(d[key]) chips.push(`<span class="chip">${label} +${d[key]}</span>`);
+  if(d.drain) chips.push('<span class="chip">Drains health</span>');
+  const img = btn.querySelector('img');
+  tip.innerHTML = `<div class="hd"><img alt="" src="${img && img.src ? img.src : ''}"><div><b>${d.name}</b><span class="cat">${d.cat}</span><div class="cost">${d.cost} DNA · ${d.cost*2} as a mirrored pair</div></div></div>
+    <p>${DESC[k]||''}</p><div class="chips">${chips.join('')}</div>
+    ${d.cost > left ? `<div class="warn">Not enough DNA — you have ${left} left</div>` : '<div class="how">Drag onto the cell, or click then click the cell</div>'}`;
+  tip.classList.add('show'); tip.setAttribute('aria-hidden','false');
+  const r = btn.getBoundingClientRect(), lp = $('left').getBoundingClientRect(), th = tip.offsetHeight, tw = tip.offsetWidth;
+  if(innerWidth > 760){ tip.style.left = (lp.right + 10) + 'px'; tip.style.top = clamp(r.top + r.height/2 - th/2, 70, innerHeight - th - 10) + 'px'; }
+  else { tip.style.left = clamp(r.left + r.width/2 - tw/2, 8, innerWidth - tw - 8) + 'px'; tip.style.top = Math.max(8, lp.top - th - 8) + 'px'; }
+}
+function hideTip(){ tip.classList.remove('show'); tip.setAttribute('aria-hidden','true'); }
+$('left').addEventListener('pointerover', e => { const b = e.target.closest('.pbtn'); if(b && e.pointerType==='mouse' && !(menuDrag && menuDrag.active)) showTip(b); });
+$('left').addEventListener('pointerout', e => { const b = e.target.closest('.pbtn'); if(b && !b.contains(e.relatedTarget)) hideTip(); });
+$('left').addEventListener('focusin', e => { const b = e.target.closest('.pbtn'); if(b) showTip(b); });
+$('left').addEventListener('focusout', hideTip);
+$('left').addEventListener('scroll', hideTip);
+$('left').addEventListener('pointerdown', e => {
+  const b = e.target.closest('.pbtn'); if(!b || b.classList.contains('dis') || e.button!==0) return;
+  if(b.hasPointerCapture && b.hasPointerCapture(e.pointerId)) b.releasePointerCapture(e.pointerId);
+  menuDrag = {type:b.dataset.type, x:e.clientX, y:e.clientY, active:false};
+});
+addEventListener('pointermove', e => {
+  if(!menuDrag) return;
+  if(!menuDrag.active){
+    if(Math.hypot(e.clientX-menuDrag.x, e.clientY-menuDrag.y) < 8) return;
+    menuDrag.active = true; hideTip(); setPlacing(menuDrag.type); setHint('Drop the part on the cell · release anywhere else to cancel');
+  }
+  setNdc(e);
+  if(document.elementFromPoint(e.clientX, e.clientY) === cv) updateGhost();
+  else if(ghost){ ghost.visible = ghostTwin.visible = false; }
+});
+addEventListener('pointerup', e => {
+  if(!menuDrag) return;
+  const md = menuDrag; menuDrag = null;
+  if(!md.active) return; // plain click: the click handler toggles placing mode
+  suppressClick = true; setTimeout(() => suppressClick = false, 0);
+  setNdc(e);
+  if(document.elementFromPoint(e.clientX, e.clientY) === cv) tryPlace();
+  setPlacing(e.shiftKey ? md.type : null);
+});
+addEventListener('pointercancel', () => { if(menuDrag && menuDrag.active) setPlacing(null); menuDrag = null; });
+
+let drag = null, downAt = null;
+const cv = R.domElement;
+cv.addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('pointerdown', e => {
+  if(e.target !== cv || swimming) return;
+  setNdc(e); downAt = {x:e.clientX, y:e.clientY};
+  if(e.button===2 && placing){ setPlacing(null); e.stopImmediatePropagation(); return; }
+  if(placing && e.button===0){
+    if(hitBody()){ e.stopImmediatePropagation(); if(tryPlace() && !e.shiftKey) setPlacing(null); }
+    return;
+  }
+  if(e.button!==0) return;
+  const hj = hitJoint();
+  if(hj){
+    e.stopImmediatePropagation();
+    const h = jHandles.find(x => x.userData.key===hj.key && x.userData.twin===hj.twin);
+    drag = {joint:hj.key, id:hj.id, twin:hj.twin, moved:false,
+      plane:new THREE.Plane().setFromNormalAndCoplanarPoint(camera.getWorldDirection(new V()), h.position.clone())};
+    cv.setPointerCapture(e.pointerId);
+    return;
+  }
+  const ha = hitArrow();
+  if(ha!=null){
+    e.stopImmediatePropagation();
+    selBone = null; selected = null; renderSel();
+    drag = {arrow:ha, moved:false};
+    cv.setPointerCapture(e.pointerId);
+    return;
+  }
+  const hp = hitPart(), hb = hitBone();
+  if(hb && (!hp || hb.dist < hp.dist + 0.35)){
+    e.stopImmediatePropagation();
+    selBone = hb.i; selected = null; renderSel();
+    drag = {bone:hb.i, moved:false};
+    cv.setPointerCapture(e.pointerId);
+  } else if(hp){
+    e.stopImmediatePropagation();
+    selected = hp.id; selBone = null; renderSel();
+    drag = {id:hp.id, twin:hp.twin, moved:false, sx:e.clientX, sy:e.clientY, wasOn:false};
+    cv.setPointerCapture(e.pointerId);
+  }
+}, {capture:true});
+cv.addEventListener('pointerleave', () => { overBody = false; });
+addEventListener('pointermove', e => {
+  if(e.target !== cv && !drag){ overBody = false; return; }
+  setNdc(e);
+  if(swimming) return;
+  if(drag && drag.joint){
+    if(!drag.moved){ pushUndo(); drag.moved = true; }
+    dragJoint(drag);
+  } else if(drag && drag.arrow!=null){
+    const snap = JSON.stringify(C);
+    const nb0 = C.body.spine.length;
+    if(dragArrow(drag.arrow)){
+      if(C.body.spine.length > nb0) SFX.boneAdd(); else SFX.boneDel();
+      if(!drag.moved){ undoStack.push(snap); drag.moved = true; }
+      spineChanged(false);
+    }
+    // the arrow follows the cursor along the spine's end direction
+    const p = rayOnMidPlane(), a = arrows.find(x => x.userData.side===drag.arrow);
+    if(p && a){ const {e: eb, ep, dir} = endInfo(drag.arrow); const proj = clamp(new V(0,p.y,p.z).sub(ep).dot(dir), -STEP*0.5, STEP+0.12);
+      a.position.copy(ep).addScaledVector(dir, eb.r*0.9 + 0.32 + proj); }
+  } else if(drag && drag.bone!=null){
+    if(!drag.moved){ pushUndo(); drag.moved = true; }
+    const n0 = C.body.spine.length;
+    drag.bone = dragBone(drag.bone);
+    spineChanged(C.body.spine.length !== n0);
+  } else if(drag){
+    // ignore tiny jitters so a click only selects
+    if(!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 6) return;
+    const h = hitBody();
+    if(!drag.moved){ pushUndo(); drag.moved = true; }
+    // only parts that were dragged across the body can be pulled off it (a click on a leg's foot never deletes it)
+    if(!h){ if(drag.wasOn) floatPart(drag); return; }
+    drag.wasOn = true;
+    if(drag.off){ drag.off = false; tintPart(drag.id, false); setHint(); }
+    const p = C.parts.find(x => x.id===drag.id);
+    snapOn = false;
+    if(!p.sym) snapUV(h);
+    p.u = h.u; p.th = drag.twin ? -h.th : h.th;
+    if(p.sym && !symOK(p.th)) p.th = Math.sign(p.th||1)*0.13;
+    snapFeedback();
+    syncParts(false);
+  } else {
+    updateGhost();
+    const ha = placing ? null : hitArrow();
+    const hb = placing || ha!=null ? null : hitBone(), nh = hb ? hb.i : null;
+    overBody = ha!=null || !!hb || !!hitBody() || (boneFade > 0.5 && nearArrow());
+    if(nh !== hoverBone || ha !== hoverArrow){ hoverBone = nh; hoverArrow = ha; updateHandleColors(); }
+    const hj = placing ? null : hitJoint();
+    if((hj && hoverJoint ? hj.key!==hoverJoint.key || hj.twin!==hoverJoint.twin : hj!==hoverJoint)) hoverJoint = hj;
+    cv.style.cursor = placing ? 'crosshair' : hj ? 'grab' : ha!=null ? 'ew-resize' : hb ? 'grab' : (hitPart() ? 'move' : 'default');
+  }
+});
+addEventListener('pointerup', e => {
+  if(drag){
+    if(drag.off){
+      C.parts = C.parts.filter(x => x.id!==drag.id); selected = null; drag = null;
+      rebuildAll(false); setHint(); SFX.remove(); toast('Part removed — DNA refunded'); return;
+    }
+    if(drag.arrow!=null) buildSpineViz();
+    if(drag.moved){ persist(); renderSel(); } drag = null; return;
+  }
+  if(e.target===cv && downAt && !placing && !swimming && Math.hypot(e.clientX-downAt.x, e.clientY-downAt.y) < 5){ selected = null; selBone = null; renderSel(); }
+  downAt = null;
+});
+addEventListener('keydown', e => {
+  if(e.target.tagName==='INPUT' || e.target.tagName==='TEXTAREA') return;
+  if(inMenu) return;
+  if(swimming){ if(e.key==='Escape') stopSwim(); return; }
+  if((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='z'){ e.preventDefault(); undo(); }
+  else if(e.key==='Escape'){ if(placing) setPlacing(null); else { selected = null; selBone = null; renderSel(); } }
+  else if(e.key==='Delete' || e.key==='Backspace'){ if(selBone!=null) deleteBone(); else if(selected!=null) deleteSelected(); }
+  else if(e.key.toLowerCase()==='m') toggleMirror();
+});
+
+// ---------- toolbar ----------
+function toggleMirror(){ mirror = !mirror; $('mirrorBtn').classList.toggle('on', mirror); }
+$('mirrorBtn').onclick = toggleMirror;
+$('undoBtn').onclick = () => { if(undoStack.length) SFX.click(); undo(); };
+function syncMute(){ for(const id of ['muteBtn','muteBtn2']){ $(id).textContent = SFX.muted ? 'Sound off' : 'Sound on'; $(id).classList.toggle('on', !SFX.muted); } }
+for(const id of ['muteBtn','muteBtn2']) $(id).onclick = () => { SFX.toggle(); syncMute(); };
+syncMute();
+$('drawerBtn').onclick = () => $('right').classList.toggle('open');
+function randomCreature(o={}){
+  const h = o.hue ?? Math.random(), cap = o.budget ?? BASE_BUDGET;
+  const nb = ri(4,7), gap = rand(0.45,0.7), bend = rand(-0.35,0.35), wob = rand(0,0.18);
+  const spine = Array.from({length:nb}, (_,i) => { const z = (i-(nb-1)/2)*gap; return {y:+(bend*z*z*0.3 + Math.sin(i*1.7)*wob).toFixed(3), z:+z.toFixed(3), r:+rand(0.35,1.05).toFixed(2)}; });
+  const d = { name: pick(['Zor','Bli','Qua','Mip','Tro','Vex','Nu','Glo','Ree'])+pick(['bix','pple','lum','dox','ka','tzel','mo','fin']),
+    body:{ spine, flat:+rand(0.55,1).toFixed(2),
+      c1:'#'+new THREE.Color().setHSL(h,rand(0.4,0.75),rand(0.4,0.6)).getHexString(), c2:'#'+new THREE.Color().setHSL((h+rand(-0.15,0.15)+1)%1,0.6,rand(0.2,0.35)).getHexString(), pat:pick(['none','spots','stripes','belly','rings']) },
+    parts:[] };
+  let used = 0;
+  const add = (type,u,th,sym) => { const cost = PARTS[type].cost*(sym?2:1); if(used + cost <= cap){ used += cost; d.parts.push({id:nextId++,type,u,th,s:+rand(0.8,1.3).toFixed(2),sym}); } };
+  const mouths = o.diet==='herb' ? ['filter'] : o.diet==='carn' ? ['jaw','proboscis','sucker'] : ['filter','jaw','proboscis','sucker'];
+  add(pick(mouths), 1, 0, false);
+  if(!o.diet && Math.random()<0.3) add(pick(['filter','jaw']), rand(0.75,0.9), rand(1.6,2.2), true);
+  add(pick(['eye','eye','stalk']), rand(0.68,0.85), rand(0.35,0.9), true);
+  if(Math.random()<0.4) add('eye', rand(0.7,0.9), 0, false);
+  if(o.legs){
+    const pairs = Math.random() < 0.6 ? [0.3, 0.7] : Math.random() < 0.5 ? [0.5] : [0.25, 0.5, 0.75];
+    for(const u of pairs) add('leg', u + rand(-0.04,0.04), 2.25 + rand(-0.15,0.15), true);
+    if(Math.random()<0.65) add('tail', 0, 0, false);
+    if(Math.random()<0.4) add('arm', rand(0.8,0.88), 2.0, true);
+    if(Math.random()<0.4) add('horn', rand(0.9,0.96), 0.35, true);
+    if(Math.random()<0.5) add('ear', rand(0.86,0.93), 0.75, true);
+    if(Math.random()<0.15) add('wing', rand(0.55,0.65), 1.2, true);
+  } else {
+    const mv = pick(['flagellum','cilia','jet']);
+    if(mv==='flagellum' && Math.random()<0.5) add('flagellum',0.03,0,false); else add(mv, rand(0.15,0.4), rand(1.2,2), true);
+    if(Math.random()<0.45) add('fin', rand(0.35,0.6), PI/2 + rand(-0.3,0.3), true);
+    if(Math.random()<0.5) add('cilia', rand(0.3,0.6), rand(1.6,2.4), true);
+  }
+  const wpn = o.weapons ?? 4;
+  for(let i=0;i<wpn;i++) if(Math.random()<0.6) add(pick(['spike','spike','poison','electric']), rand(0.25,0.85), rand(0.2,1.6), Math.random()<0.8);
+  return d;
+}
+function resetBlank(){
+  pushUndo();
+  const earned = C.earned || 0;
+  // a bare starter cell: 3 small bones, no parts
+  C = { name:'Blob', earned,
+    body:{ spine:[{y:0,z:-0.45,r:0.42},{y:0,z:0,r:0.55},{y:0,z:0.45,r:0.42}], flat:0.85, c1:DEFAULT.body.c1, c2:DEFAULT.body.c2, pat:'none' },
+    parts:[] };
+  selected = null; selBone = null; setPlacing(null); rebuildAll(true);
+}
+$('resetBtn').onclick = () => { resetBlank(); SFX.remove(); toast('Reset to a blank cell — Undo to go back'); };
+$('randBtn').onclick = () => {
+  pushUndo();
+  const earned = C.earned || 0;
+  C = randomCreature({budget: budget()}); C.earned = earned;
+  selected = null; selBone = null; rebuildAll(true);
+  SFX.pop(); setTimeout(() => SFX.pop(), 90); setTimeout(() => SFX.pop(), 180);
+};
+const dlg = $('dlg');
+$('saveBtn').onclick = () => { $('dlgTitle').textContent = 'Creature code — copy to keep or share'; $('dlgText').value = JSON.stringify(C); $('dlgApply').classList.add('hidden'); dlg.showModal(); };
+$('loadBtn').onclick = () => { $('dlgTitle').textContent = 'Paste creature code'; $('dlgText').value = ''; $('dlgApply').classList.remove('hidden'); dlg.showModal(); };
+$('dlgClose').onclick = () => dlg.close();
+$('dlgCopy').onclick = async () => { try { await navigator.clipboard.writeText($('dlgText').value); toast('Copied'); } catch(e){ $('dlgText').select(); toast('Press Ctrl+C to copy'); } };
+$('dlgApply').onclick = () => {
+  try {
+    const d = migrate(JSON.parse($('dlgText').value));
+    if(!validCreature(d)) throw 0;
+    d.parts = d.parts.filter(p => PARTS[p.type] && isFinite(p.u) && isFinite(p.th)).slice(0, MAX_PARTS);
+    d.name = String(d.name||'Unnamed').slice(0,18);
+    pushUndo(); C = d; nextId = Math.max(0,...C.parts.map(p=>+p.id||0)) + 1; C.parts.forEach((p,i) => { if(!(+p.id)) p.id = nextId++; });
+    selected = null; selBone = null; rebuildAll(true); dlg.close();
+  } catch(e){ toast('That code is not a valid creature'); }
+};
+
+// ---------- swim test ----------
+let swimming = false, mode = null; // swimming = any play mode; mode = 'swim' | 'land'
+const sw = {pos:new V(), vel:new V(), yaw:0, look:new V(), turn:0, vy:0, pitch:0};
+const keys = {};
+addEventListener('keydown', e => { keys[e.key.toLowerCase()] = true; if(swimming && (e.key.startsWith('Arrow') || e.key===' ')) e.preventDefault(); });
+addEventListener('keyup', e => { if(e.key==='Shift') keys.shift = false; });
+addEventListener('blur', () => { for(const k in keys) keys[k] = false; });
+addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+// third-person camera: orbits behind the cell, drag to look around, scroll to zoom
+const tp = {yaw:0, pitch:0.32, dist:6.5, drag:null, idle:0};
+cv.addEventListener('pointerdown', e => { if(swimming){ tp.drag = {x:e.clientX, y:e.clientY}; cv.setPointerCapture(e.pointerId); } });
+addEventListener('pointermove', e => {
+  if(!swimming || !tp.drag) return;
+  tp.yaw -= (e.clientX - tp.drag.x)*0.006; tp.pitch = clamp(tp.pitch + (e.clientY - tp.drag.y)*0.004, -1.2, 1.25);
+  tp.drag.x = e.clientX; tp.drag.y = e.clientY; tp.idle = 0;
+});
+addEventListener('pointerup', () => { tp.drag = null; });
+cv.addEventListener('wheel', e => { if(!swimming) return; e.preventDefault(); tp.dist = clamp(tp.dist*(e.deltaY>0?1.1:1/1.1), 3, 16); }, {passive:false});
+function startSwim(){
+  clearEdLegs(); edDirty = true;
+  swimming = true; mode = 'swim'; $('playHint').textContent = 'W swims where the camera looks · S back · A/D steer · drag to aim · scroll to zoom'; setPlacing(null); selected = null; renderSel(); marker.visible = false;
+  for(const id of ['top','left','right','hint']) $(id).classList.add('hidden');
+  $('swimUI').classList.remove('hidden');
+  dish.visible = false; pool.visible = true; spineViz.visible = false; selBone = null; scene.fog = new THREE.Fog(0x05304a, 18, 70); scene.background.set(0x05304a);
+  controls.enabled = false; sw.pos.set(0,0,0); sw.vel.set(0,0,0); sw.yaw = 0; sw.turn = 0; sw.vy = 0; sw.pitch = 0;
+  cre.rotation.order = 'YXZ'; if(document.activeElement) document.activeElement.blur();
+  tp.yaw = 0; tp.pitch = 0.32; tp.idle = 0;
+  camera.position.copy(tpCamTarget()); camera.lookAt(0,0.3,0);
+  buildWorld(); SFX.ambStart();
+}
+function tpCamTarget(){
+  const cp = Math.cos(tp.pitch)*tp.dist;
+  return new V(sw.pos.x - Math.sin(tp.yaw)*cp, sw.pos.y + Math.sin(tp.pitch)*tp.dist + 0.6, sw.pos.z - Math.cos(tp.yaw)*cp);
+}
+function stopSwim(){
+  const wasLand = mode === 'land';
+  swimming = false; mode = null;
+  if(wasLand) clearLand();
+  for(const id of ['top','left','right','hint']) $(id).classList.remove('hidden');
+  $('swimUI').classList.add('hidden');
+  dish.visible = true; pool.visible = false; spineViz.visible = $('showBones').checked; renderSel(); scene.fog = null; scene.background.set(0x121418);
+  cre.position.set(0,0,0); cre.rotation.set(0,0,0); cre.rotation.order = 'XYZ';
+  camera.position.set(4.2,3.2,5.2); controls.target.set(0,0,0); controls.enabled = true;
+  scene.background.set(0x121418);
+  clearWorld(); renderStats(); SFX.ambStop();
+}
+$('swimBtn').onclick = startSwim;
+$('landBtn').onclick = () => startLand();
+
+// ---------- main menu: the creature slowly turns behind it ----------
+let inMenu = false;
+function openMenu(){
+  if(swimming) stopSwim();
+  inMenu = true; setPlacing(null); selected = null; selBone = null; renderSel(); hideTip();
+  for(const id of ['top','left','right','hint']) $(id).classList.add('hidden');
+  $('menu').classList.remove('hidden');
+  const parts = C.parts.reduce((a,p) => a + (p.sym?2:1), 0);
+  $('menuInfo').textContent = `${C.name} · ${parts} part${parts===1?'':'s'} · ${C.earned||0} DNA earned`;
+  $('mSound').textContent = SFX.muted ? 'Sound off' : 'Sound on';
+  controls.autoRotate = true; controls.autoRotateSpeed = 0.8; controls.enabled = false;
+  camera.position.set(-3.2, 2.2, 6.2); controls.target.set(0,0,0);
+  menuView();
+}
+// push the creature to the right of the menu column on wide screens
+function menuView(){
+  if(inMenu && innerWidth > 600) camera.setViewOffset(innerWidth, innerHeight, -innerWidth*0.2, 0, innerWidth, innerHeight);
+  else camera.clearViewOffset();
+}
+addEventListener('resize', menuView);
+function closeMenu(){
+  inMenu = false; $('menu').classList.add('hidden'); $('howPanel').classList.add('hidden');
+  for(const id of ['top','left','right','hint']) $(id).classList.remove('hidden');
+  controls.autoRotate = false; controls.enabled = true;
+  menuView();
+}
+$('mPlay').onclick = () => { closeMenu(); startSwim(); };
+$('mLand').onclick = () => { closeMenu(); startLand(); };
+$('mEdit').onclick = () => { closeMenu(); camera.position.set(4.2,3.2,5.2); };
+$('mNew').onclick = () => { resetBlank(); closeMenu(); camera.position.set(4.2,3.2,5.2); toast('New blank cell — add parts from the left'); SFX.pop(); };
+$('mHow').onclick = () => $('howPanel').classList.toggle('hidden');
+$('mSound').onclick = () => { SFX.toggle(); syncMute(); $('mSound').textContent = SFX.muted ? 'Sound off' : 'Sound on'; };
+$('menuBtn').onclick = openMenu;
+$('exitSwim').onclick = stopSwim;
+const plane0 = new THREE.Plane(new V(0,1,0), 0);
+function updateSwim(dt){
+  const {s} = calcStats(), maxSp = 1.5 + s.Speed*0.55, turn = 1.6 + s.Speed*0.12 + s.Agility*0.35;
+  // input follows the camera in 3D: W swims where the camera looks (up, down or level), S back, A/D strafe-steer
+  const f = (keys.w||keys.arrowup?1:0) - (keys.s||keys.arrowdown?1:0), r = (keys.d||keys.arrowright?1:0) - (keys.a||keys.arrowleft?1:0);
+  // the default slightly-from-above view counts as level, so W doesn't slowly sink
+  const aim = tp.pitch - 0.32, cp = Math.cos(aim);
+  const cf = new V(Math.sin(tp.yaw)*cp, -Math.sin(aim), Math.cos(tp.yaw)*cp), cr = new V(-Math.cos(tp.yaw),0,Math.sin(tp.yaw));
+  const mv = cf.multiplyScalar(f).addScaledVector(cr, r);
+  const want = mv.lengthSq() > 1e-4;
+  if(want){
+    mv.normalize();
+    if(Math.hypot(mv.x, mv.z) > 0.05){
+      const target = Math.atan2(mv.x, mv.z);
+      const d = ((target - sw.yaw + PI) % (2*PI) + 2*PI) % (2*PI) - PI;
+      const step = clamp(d, -turn*dt, turn*dt);
+      sw.yaw += step; sw.turn += (step/Math.max(dt,1e-3) - sw.turn)*(1 - Math.exp(-6*dt));
+    }
+    const tPitch = clamp(Math.asin(clamp(-mv.y,-1,1)), -1.3, 1.3);
+    sw.pitch += clamp(tPitch - sw.pitch, -turn*dt, turn*dt);
+  } else { sw.turn *= Math.exp(-6*dt); sw.pitch *= Math.exp(-1.5*dt); }
+  const c = Math.cos(sw.pitch);
+  const fwd = new V(Math.sin(sw.yaw)*c, -Math.sin(sw.pitch), Math.cos(sw.yaw)*c);
+  sw.vel.lerp(fwd.clone().multiplyScalar(want ? maxSp : 0), 1 - Math.exp(-2.5*dt));
+  sw.pos.addScaledVector(sw.vel, dt);
+  if(sw.pos.y < -4 || sw.pos.y > 8){ sw.pos.y = clamp(sw.pos.y,-4,8); sw.vel.y = 0; }
+  const hz = Math.hypot(sw.pos.x, sw.pos.z); if(hz > 80){ sw.pos.x *= 80/hz; sw.pos.z *= 80/hz; }
+  const sp = Math.min(1, sw.vel.length()/maxSp);
+  cre.position.copy(sw.pos);
+  // body counter-sways in time with the tail beat, and banks into turns
+  cre.rotation.set(sw.pitch, sw.yaw - Math.sin(ctx.ph*7 + 0.6)*0.035*sp, Math.sin(ctx.ph*3.5)*0.04*sp - sw.turn*0.06);
+  // camera drifts back behind the cell while swimming forward and not being dragged
+  tp.idle += dt;
+  if(!tp.drag && tp.idle > 0.8 && sp > 0.2 && f >= 0){
+    const d2 = ((sw.yaw - tp.yaw + PI) % (2*PI) + 2*PI) % (2*PI) - PI;
+    tp.yaw += d2*(1 - Math.exp(-1.6*dt*sp));
+  }
+  camera.position.lerp(tpCamTarget(), 1 - Math.exp(-6*dt));
+  const look = sw.pos.clone().addScaledVector(fwd, 0.8*sp); look.y += 0.3;
+  camera.lookAt(look);
+  return sp;
+}
+
+// ---------- swim world: food and other species ----------
+const world = new THREE.Group(); scene.add(world);
+const W = {food:[], npcs:[], hp:100, hurtT:0, earned:0, rP:1, warnT:0};
+const plantGeo = new THREE.IcosahedronGeometry(0.22,0), meatGeo = new THREE.DodecahedronGeometry(0.24,0);
+const plantMat = new THREE.MeshStandardMaterial({color:0x7ee05a, emissive:0x1f5a10, roughness:0.5, flatShading:true});
+const meatMat = new THREE.MeshStandardMaterial({color:0xd04a3a, emissive:0x3a0c06, roughness:0.5, flatShading:true});
+function randWorldPos(minD=0){
+  for(;;){ const a = rand(0,2*PI), d = rand(minD,58), p = new V(Math.cos(a)*d, rand(-3.5,7), Math.sin(a)*d); if(p.distanceTo(sw.pos) > minD) return p; }
+}
+function spawnFood(type, at){
+  const m = mesh(type==='plant' ? plantGeo : meatGeo, type==='plant' ? plantMat : meatMat);
+  const p = at ? at.clone().add(new V(rand(-0.8,0.8),rand(-0.5,0.5),rand(-0.8,0.8))) : randWorldPos(6);
+  m.position.copy(p); m.rotation.set(rand(0,6),rand(0,6),0); world.add(m);
+  W.food.push({m, type, pos:p, ph:rand(0,6)});
+}
+function removeFood(f){ world.remove(f.m); W.food.splice(W.food.indexOf(f),1); }
+// build any creature's mesh with the same body + part code the editor uses
+function withCreature(data, fn){ const sc = C, scv = curve; C = data; rebuildCurve(); try { return fn(); } finally { C = sc; curve = scv; } }
+function buildCreatureMesh(data){
+  return withCreature(data, () => {
+    const root = new THREE.Group(), inner = new THREE.Group(); root.add(inner);
+    const {g, sg} = makeBodyGeo(); g.computeBoundingSphere();
+    const body = mesh(g, new THREE.MeshPhysicalMaterial({vertexColors:true, roughness:0.38, clearcoat:0.7}));
+    const sh = mesh(sg, new THREE.MeshPhysicalMaterial({color:0xbfe6dc, transparent:true, opacity:0.07, depthWrite:false}));
+    inner.add(body, sh);
+    for(const p of data.parts){
+      const a = PARTS[p.type].build(colors(), p, false); place(a, p, false); a.userData.deco = !!p.deco; inner.add(a);
+      if(p.sym){ const b = PARTS[p.type].build(colors(), p, true); place(b, p, true); b.userData.deco = !!p.deco; inner.add(b); }
+    }
+    const mats = []; root.traverse(o => { if(o.material && o.material.emissive) mats.push(o.material); });
+    root.rotation.order = 'YXZ';
+    root.userData = {radius: g.boundingSphere.radius*0.85, mats};
+    return root;
+  });
+}
+function statsOf(parts){
+  let spd = 0, walk = 0, glide = 0, atk = 0, drain = 0, herb = false, carn = false;
+  for(const p of parts){ const d = PARTS[p.type], n = p.sym ? 2 : 1; spd += (d.spd||0)*n; walk += (p.deco ? 0 : (d.walk||0))*n; glide += (d.glide||0)*n; atk += (d.atk||0)*n; drain += (d.drain||0)*n; if(d.diet==='herb') herb = true; if(d.diet==='carn') carn = true; }
+  return {spd, walk, glide, atk, drain, herb, carn};
+}
+let speciesList = null;
+function makeSpecies(){
+  const defs = [
+    {role:'grazer', diet:'herb', size:[0.35,0.5], count:8, weapons:0, budget:60},
+    {role:'grazer', diet:'herb', size:[0.6,0.85], count:6, weapons:2, budget:110},
+    {role:'grazer', diet:'herb', size:[0.95,1.15], count:4, weapons:3, budget:150},
+    {role:'hunter', diet:'carn', size:[1.15,1.45], count:3, weapons:3, budget:160},
+  ];
+  return defs.map(d => { const data = randomCreature({diet:d.diet, weapons:d.weapons, budget:d.budget}); return Object.assign({data, st:statsOf(data.parts)}, d); });
+}
+function spawnNpc(sp, n){
+  const root = buildCreatureMesh(sp.data), sc = rand(sp.size[0], sp.size[1]);
+  root.scale.setScalar(sc); world.add(root);
+  const r = root.userData.radius*sc, maxHp = 25*sc*sc + sp.st.atk*4;
+  const pos = randWorldPos(14);
+  Object.assign(n, {sp, root, r, sc, pos, vel:new V(), yaw:rand(0,2*PI), pitch:0, hp:maxHp, maxHp, cd:0, wt:0, wdir:new V(1,0,0), flash:0, dead:false, respawn:0,
+    speed:1.1 + sp.st.spd*0.4 + (sp.role==='hunter'?0.5:0), c:{t:0, ph:rand(0,10), turn:0, dt:0, swim:0, look:new V()}});
+  root.position.copy(pos);
+  return n;
+}
+function buildWorld(){
+  clearWorld();
+  if(!speciesList) speciesList = makeSpecies();
+  for(let i=0;i<70;i++) spawnFood('plant');
+  for(let i=0;i<20;i++) spawnFood('meat');
+  for(const sp of speciesList) for(let i=0;i<sp.count;i++) W.npcs.push(spawnNpc(sp, {}));
+  bodyMesh.geometry.computeBoundingSphere();
+  W.rP = bodyMesh.geometry.boundingSphere.radius*0.85;
+  W.hp = 100; W.hurtT = 9; W.earned = 0; $('swimDna').textContent = 0;
+}
+function clearWorld(){
+  for(const o of world.children.slice()){ world.remove(o); if(o.isGroup) o.traverse(x => { if(x.geometry) x.geometry.dispose(); if(x.material) x.material.dispose(); }); }
+  W.food = []; W.npcs = [];
+}
+function earn(n){ W.earned += n; C.earned = (C.earned||0) + n; $('swimDna').textContent = W.earned; persist(); }
+function hurt(dmg){ SFX.hurt(); W.hp -= dmg; W.hurtT = 0; const h = $('hurt'); h.style.opacity = 1; setTimeout(() => h.style.opacity = 0, 150); }
+const ups = new V();
+function steer(n, dir, spd, dt){
+  n.vel.lerp(dir.clone().multiplyScalar(spd), 1 - Math.exp(-2*dt));
+  n.pos.addScaledVector(n.vel, dt);
+  n.pos.y = clamp(n.pos.y, -3.8, 7.5);
+  const hz = Math.hypot(n.pos.x, n.pos.z); if(hz > 75){ n.pos.x *= 75/hz; n.pos.z *= 75/hz; }
+  const v = n.vel.length();
+  if(v > 0.15){
+    const ty = Math.atan2(n.vel.x, n.vel.z), d = ((ty - n.yaw + PI) % (2*PI) + 2*PI) % (2*PI) - PI;
+    n.yaw += d*(1 - Math.exp(-4*dt));
+    n.pitch += (-Math.asin(clamp(n.vel.y/v,-1,1))*0.8 - n.pitch)*(1 - Math.exp(-4*dt));
+  }
+  return v;
+}
+function updateWorld(dt){
+  const P = sw.pos, rP = W.rP, me = calcStats(), mst = statsOf(C.parts);
+  W.warnT -= dt;
+  // food
+  for(const f of W.food.slice()){
+    f.m.position.y = f.pos.y + Math.sin(time*1.3 + f.ph)*0.15; f.m.rotation.y += dt*0.6;
+    if(f.pos.distanceTo(P) < rP + 0.35){
+      const ok = f.type==='plant' ? mst.herb : mst.carn;
+      if(!ok){ if(W.warnT <= 0){ toast(f.type==='plant' ? 'You need a filter mouth to eat plants' : 'You need a jaw or proboscis to eat meat'); W.warnT = 4; SFX.nope(); } continue; }
+      removeFood(f); earn(f.type==='plant' ? 3 : 5); if(f.type==='plant') SFX.eatPlant(); else SFX.eatMeat(); W.hp = Math.min(100, W.hp + 6);
+      if(f.type==='plant' || W.food.filter(x => x.type==='meat').length < 20) spawnFood(f.type);
+    }
+  }
+  // other species
+  for(const n of W.npcs){
+    if(n.dead){ n.respawn -= dt; if(n.respawn <= 0){ clearNpc(n); spawnNpc(n.sp, n); } continue; }
+    n.cd -= dt; n.wt -= dt;
+    const toP = P.clone().sub(n.pos), d = toP.length();
+    let dir = null, spd = n.speed;
+    if(n.sp.role==='hunter' && d < 14 && n.r > rP*0.8) dir = toP.normalize();
+    else if(n.sp.role==='grazer' && d < 9 && mst.carn && rP > n.r*0.9){ dir = toP.normalize().negate(); spd *= 1.1; }
+    else if(n.sp.role==='grazer'){
+      let best = null, bd = 10;
+      for(const f of W.food) if(f.type==='plant'){ const fd = f.pos.distanceTo(n.pos); if(fd < bd){ bd = fd; best = f; } }
+      if(best){ dir = best.pos.clone().sub(n.pos).normalize(); spd *= 0.6; if(bd < n.r + 0.3){ removeFood(best); spawnFood('plant'); } }
+    }
+    if(!dir){
+      if(n.wt <= 0 || Math.hypot(n.pos.x,n.pos.z) > 70){
+        n.wdir.set(rand(-1,1), rand(-0.3,0.3), rand(-1,1)).normalize();
+        if(Math.hypot(n.pos.x,n.pos.z) > 70) n.wdir.set(-n.pos.x, 0, -n.pos.z).normalize();
+        n.wt = rand(3,6);
+      }
+      dir = n.wdir; spd *= 0.4;
+    }
+    const v = steer(n, dir, spd, dt);
+    n.root.position.copy(n.pos);
+    n.root.rotation.set(n.pitch, n.yaw + Math.sin(n.c.ph*7)*0.03, 0);
+    // contact with the player
+    const rr = rP + n.r;
+    if(d < rr){
+      const push = n.pos.clone().sub(P); if(push.lengthSq() < 1e-6) push.set(1,0,0); push.normalize();
+      const ov = rr - d; n.pos.addScaledVector(push, ov*0.6); sw.pos.addScaledVector(push, -ov*0.4);
+      if(mst.carn && n.r < rP*0.5){ killNpc(n, true); continue; }
+      // sucker: latch on and drain health while touching
+      if(mst.drain){
+        const dr = 9*mst.drain*(rP/n.r)*dt; n.hp -= dr; W.hp = Math.min(100, W.hp + dr*0.7); n.flash = 0.1;
+        W.slurpT = (W.slurpT||0) - dt; if(W.slurpT <= 0){ SFX.slurp(); W.slurpT = 0.45; }
+        if(n.hp <= 0){ killNpc(n, false); continue; }
+      }
+      if(W.atkCd <= 0){
+        const dmg = (me.s.Attack*5 + (mst.carn?6:0)) * (rP/n.r);
+        if(dmg > 0){ n.hp -= dmg; n.flash = 0.2; W.atkCd = 0.6; if(n.hp <= 0){ killNpc(n, false); continue; } SFX.hit(); }
+      }
+      if(n.cd <= 0){
+        let dmg = n.sp.role==='hunter' ? (6 + n.sp.st.atk*3)*(n.r/rP) : n.sp.st.atk*1.5;
+        if(dmg > 0){ hurt(dmg); n.cd = 1; }
+      }
+    }
+    // procedural animation driven by the cell's own motion; eyes watch the player
+    const c = n.c; c.t = time; c.dt = dt; c.swim = Math.min(1, v/n.speed); c.ph += dt*(1 + c.swim*1.3); c.look.copy(P);
+    n.root.traverse(o => { if(o.userData.anim) o.userData.anim(c); });
+    n.flash -= dt; const on = n.flash > 0;
+    for(const m of n.root.userData.mats) if(m.emissive && !m.userData.glow) m.emissive.setHex(on ? 0x8a1010 : 0x000000);
+  }
+  W.atkCd = (W.atkCd||0) - dt;
+  // health
+  W.hurtT += dt; if(W.hurtT > 3) W.hp = Math.min(100, W.hp + 4*dt);
+  if(W.hp <= 0){
+    const lost = Math.min(W.earned, 15); W.earned -= lost; C.earned = Math.max(0, (C.earned||0) - lost); $('swimDna').textContent = W.earned; persist();
+    W.hp = 100; sw.pos.set(0,0,0); sw.vel.set(0,0,0); SFX.death(); toast(lost ? `You were eaten! Lost ${lost} DNA` : 'You were eaten!');
+  }
+  $('swimHp').style.width = Math.max(0,W.hp) + '%';
+}
+function killNpc(n, engulfed){
+  if(engulfed) SFX.gulp(); else SFX.kill();
+  n.dead = true; n.respawn = 20; n.root.visible = false;
+  if(engulfed) earn(8);
+  else { earn(4); for(let i=0;i<ri(2,3);i++) spawnFood('meat', n.pos); }
+}
+function clearNpc(n){ world.remove(n.root); n.root.traverse(x => { if(x.geometry) x.geometry.dispose(); if(x.material) x.material.dispose(); }); }
+
+
+// =====================================================================
+// LAND STAGE: terrain, trees and fruit, land species, procedural IK legs
+// =====================================================================
+const landWorld = new THREE.Group(); scene.add(landWorld);
+const LD = {food:[], npcs:[], walker:null, pos:new V(), vel:new V(), y:0, vy:0, yaw:0, turn:0, grounded:true, H:1, rP:1, spawn:new V()};
+const WATER_Y = -1.7, LBOUND = 140, STAND_H = 1.54;
+const landH = (x,z) => Math.sin(x*0.045)*2.6 + Math.cos(z*0.05)*2.4 + Math.sin((x+z)*0.11)*0.9 + Math.cos(x*0.13 - z*0.09)*0.6;
+const groundAt = (x,z) => Math.max(landH(x,z), WATER_Y - 0.6);
+const fruitGeo = new THREE.SphereGeometry(0.22,12,10), fruitMat = new THREE.MeshStandardMaterial({color:0xff7a3a, emissive:0x3a1200, roughness:0.4});
+const unitCyl = new THREE.CylinderGeometry(1,1,1,10), unitSph = new THREE.SphereGeometry(1,12,10);
+function landPoint(minD, maxD){
+  for(let i=0;i<400;i++){ const a = rand(0,2*PI), d = rand(minD,maxD), x = Math.cos(a)*d, z = Math.sin(a)*d; if(landH(x,z) > WATER_Y + 0.6) return new V(x,0,z); }
+  return new V(0,0,0);
+}
+
+// ---- two-bone IK: hip H, foot target F, segment lengths a, b; the knee bends toward `pole`
+function solveIK(H, F, a, b, pole){
+  const d = F.clone().sub(H); let len = d.length(); const dir = len > 1e-5 ? d.divideScalar(len) : new V(0,-1,0);
+  len = clamp(len, Math.abs(a-b) + 1e-3, a + b - 1e-3);
+  const cosA = clamp((a*a + len*len - b*b)/(2*a*len), -1, 1), sinA = Math.sqrt(1 - cosA*cosA);
+  const p = pole.clone().addScaledVector(dir, -pole.dot(dir)); if(p.lengthSq() < 1e-6) p.set(0,1,0); p.normalize();
+  return {K: H.clone().addScaledVector(dir, a*cosA).addScaledVector(p, a*sinA), F: H.clone().addScaledVector(dir, len)};
+}
+function placeSeg(m, A, B, r){ const d = B.clone().sub(A), l = d.length(); m.position.copy(A).addScaledVector(d, 0.5); m.scale.set(r, l, r); if(l > 1e-5) m.quaternion.setFromUnitVectors(UP, d.multiplyScalar(1/l)); }
+
+// ---- walker: finds the leg parts on a creature, hides their editor pose and drives live legs
+function makeWalker(root, opt={}){
+  const parent = opt.parent || landWorld, ground = opt.ground || groundAt;
+  root.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), rs = root.scale.x;
+  const legs = [];
+  const arms = [];
+  root.traverse(o => {
+    if(o.userData.partId === -1) return; // placement ghosts
+    if(o.userData.isLeg && !o.userData.deco && !(opt.skipId != null && o.userData.partId === opt.skipId)) legs.push(o);
+    if(o.userData.isArm && !opt.legsOnly) arms.push(o);
+  });
+  const w = {root, legs:[], arms:[], H:0.6, phase:0, strike:null, ground};
+  const tag = (m, g) => { const id = g.userData.partId, tw = !!g.userData.isTwin; for(const k in m) m[k].traverse(o => { o.userData.partId = id; o.userData.isTwin = tw; }); };
+  const toRoot = (g, v) => g.localToWorld(v.clone()).applyMatrix4(inv);
+  // the knee/elbow side of the hip-foot line is the direction the joint should bend
+  const poleOf = (A, K, F) => { const d = F.clone().sub(A).normalize(), pv = K.clone().sub(A); pv.addScaledVector(d, -pv.dot(d)); return pv.lengthSq() > 1e-6 ? pv.normalize() : new V(0,1,0); };
+  for(const g of arms){
+    g.visible = false;
+    const shL = g.getWorldPosition(new V()).applyMatrix4(inv), s = g.getWorldScale(new V()).x;
+    const [Ej, Hj] = g.userData.joints, elL = toRoot(g, Ej), handL = toRoot(g, Hj);
+    const mat = new THREE.MeshStandardMaterial({color:g.userData.legCol, roughness:0.5}), jm = new THREE.MeshStandardMaterial({color:g.userData.jointCol, roughness:0.4});
+    const hand = makeHand(mat, new THREE.MeshStandardMaterial({color:BONE, roughness:0.35}));
+    const m = {upper:mesh(unitCyl, mat), fore:mesh(unitCyl, mat), elbow:mesh(unitSph, jm), sh:mesh(unitSph, jm), hand};
+    for(const k in m) parent.add(m[k]); tag(m, g);
+    w.arms.push({shL, s, a:Ej.length()*s, b:Hj.clone().sub(Ej).length()*s, restL:handL, poleL:poleOf(shL, elL, handL), side:Math.abs(shL.x) < 0.05 ? 0 : Math.sign(shL.x), hand:new V(), init:false, m});
+  }
+  for(const g of legs){
+    g.visible = false;
+    const hipL = g.getWorldPosition(new V()).applyMatrix4(inv);
+    const [Kj, Fj] = g.userData.joints, kneeL = toRoot(g, Kj), footL = toRoot(g, Fj);
+    const s = g.getWorldScale(new V()).x, a = Kj.length()*s, b = Fj.clone().sub(Kj).length()*s, side = Math.abs(hipL.x) < 0.05 ? 0 : Math.sign(hipL.x);
+    const restL = new V(footL.x, footL.y, footL.z), poleL = poleOf(hipL, kneeL, footL);
+    const mat = new THREE.MeshStandardMaterial({color:g.userData.legCol, roughness:0.5}), jm = new THREE.MeshStandardMaterial({color:g.userData.jointCol, roughness:0.4});
+    const m = {thigh:mesh(unitCyl, mat), shin:mesh(unitCyl, mat), knee:mesh(unitSph, jm), hip:mesh(unitSph, jm), foot:mesh(unitSph, mat)};
+    for(const k in m) parent.add(m[k]); tag(m, g);
+    w.legs.push({hipL, restL, poleL, kneeD:kneeL, footD:footL, k:1, g, id:g.userData.partId, twin:!!g.userData.isTwin, side, a, b, s, foot:new V(), from:new V(), to:new V(), t:0, stepping:false, init:false, m});
+  }
+  // gait: alternate legs diagonally so the body is always supported
+  for(const side of [-1,0,1]){
+    w.legs.filter(l => l.side===side).sort((p,q) => q.hipL.z - p.hipL.z).forEach((l,i) => l.group = (i + (side>0?1:0)) % 2);
+  }
+  if(w.legs.length){
+    // the body keeps its height; every leg grows or shrinks (keeping its designed shape) so the foot reaches the ground
+    w.H = (opt.H != null ? opt.H : STAND_H)*rs;
+    const gy = -w.H/rs;
+    for(const l of w.legs){
+      const drop = l.hipL.y - l.footD.y;
+      l.k = drop > 0.02 ? clamp((l.hipL.y - gy)/drop, 0.2, 6) : 1;
+      const K = l.hipL.clone().addScaledVector(l.kneeD.clone().sub(l.hipL), l.k), F = l.hipL.clone().addScaledVector(l.footD.clone().sub(l.hipL), l.k);
+      l.kneeR = K; l.restL = F;
+      l.a = K.distanceTo(l.hipL)*rs; l.b = F.distanceTo(K)*rs;
+    }
+  } else {
+    const bb = new THREE.Box3().setFromObject(root); w.H = (root.position.y - bb.min.y)*0.9; // no legs: belly on the ground
+  }
+  return w;
+}
+function strikeAt(w, p){ if(!w || !w.arms.length) return; const loc = p.clone().applyMatrix4(new THREE.Matrix4().copy(w.root.matrixWorld).invert()); w.strike = {p:p.clone(), t:0, side:Math.sign(loc.x) || 1}; }
+function updateWalker(w, vel, dt, airborne, isPlayer){
+  const root = w.root; root.updateMatrixWorld(true);
+  const right = new V(1,0,0).applyQuaternion(root.quaternion), fwd = new V(0,0,1).applyQuaternion(root.quaternion), spd = Math.hypot(vel.x, vel.z);
+  let lift = 0;
+  for(const l of w.legs){
+    const hipW = l.hipL.clone().applyMatrix4(root.matrixWorld);
+    const rest = l.restL.clone().applyMatrix4(root.matrixWorld).addScaledVector(vel, 0.13);
+    rest.y = w.ground(rest.x, rest.z);
+    if(!l.init){ l.foot.copy(rest); l.init = true; }
+    const reach = l.a + l.b;
+    if(airborne){
+      // tuck feet under the body while in the air
+      const hang = hipW.clone().addScaledVector(right, l.side*0.2*reach); hang.y -= 0.75*reach;
+      l.foot.lerp(hang, 1 - Math.exp(-12*dt)); l.stepping = false;
+    } else if(l.stepping){
+      l.t += dt/l.dur; l.to.copy(rest);
+      const t = Math.min(1, l.t), e = t*t*(3 - 2*t);
+      l.foot.lerpVectors(l.from, l.to, e); l.foot.y += Math.sin(PI*t)*0.28*reach;
+      lift += Math.sin(PI*t);
+      if(l.t >= 1){ l.stepping = false; l.foot.copy(l.to); if(isPlayer) SFX.step(); }
+    } else {
+      const far = l.foot.distanceTo(rest) > 0.3*reach + spd*0.05 || l.foot.y > w.ground(l.foot.x, l.foot.z) + 0.05;
+      if(far && !w.legs.some(o => o.stepping && o.group !== l.group)){
+        l.stepping = true; l.t = 0; l.dur = clamp(0.26 - spd*0.016, 0.08, 0.26); l.from.copy(l.foot);
+      }
+    }
+    const pole = l.poleL.clone().transformDirection(root.matrixWorld);
+    const ik = solveIK(hipW, l.foot, l.a, l.b, pole);
+    l.hipW = hipW; l.kneeW = ik.K; l.footW = ik.F; // what is actually drawn, for the joint handles
+    const r = 0.075*l.s;
+    placeSeg(l.m.thigh, hipW, ik.K, r*1.1); placeSeg(l.m.shin, ik.K, ik.F, r*0.85);
+    l.m.knee.position.copy(ik.K); l.m.knee.scale.setScalar(r*1.15);
+    l.m.hip.position.copy(hipW); l.m.hip.scale.setScalar(r*1.5);
+    l.m.foot.position.copy(ik.F); l.m.foot.scale.set(r*1.4, r*0.8, r*2.1); l.m.foot.rotation.set(0, Math.atan2(fwd.x, fwd.z), 0);
+  }
+  // arms: swing against the gait, reach forward to strike, dangle in the air
+  const up = new V(0,1,0).applyQuaternion(root.quaternion);
+  w.phase += spd*dt*2.4;
+  if(w.strike){ w.strike.t += dt/0.28; if(w.strike.t >= 1) w.strike = null; }
+  for(const a of w.arms){
+    const shW = a.shL.clone().applyMatrix4(root.matrixWorld), reach = a.a + a.b;
+    const swing = Math.sin(w.phase + (a.side > 0 ? 0 : PI))*Math.min(1, spd/2.5);
+    const tgt = a.restL.clone().applyMatrix4(root.matrixWorld).addScaledVector(fwd, swing*0.4*reach).addScaledVector(up, airborne ? 0.2*reach : 0);
+    if(w.strike && (w.strike.side === a.side || a.side === 0 || !w.arms.some(o => o.side === w.strike.side))){
+      const k = Math.sin(PI*w.strike.t); tgt.lerp(w.strike.p, k*0.9);
+    }
+    tgt.y = Math.max(tgt.y, w.ground(tgt.x, tgt.z) + 0.08);
+    if(!a.init){ a.hand.copy(tgt); a.init = true; }
+    a.hand.lerp(tgt, 1 - Math.exp(-(w.strike ? 30 : 12)*dt));
+    const pole = a.poleL.clone().transformDirection(root.matrixWorld);
+    const ik = solveIK(shW, a.hand, a.a, a.b, pole), r = 0.065*a.s;
+    placeSeg(a.m.upper, shW, ik.K, r*1.05); placeSeg(a.m.fore, ik.K, ik.F, r*0.8);
+    a.m.elbow.position.copy(ik.K); a.m.elbow.scale.setScalar(r*1.1);
+    a.m.sh.position.copy(shW); a.m.sh.scale.setScalar(r*1.4);
+    a.m.hand.position.copy(ik.F); a.m.hand.scale.setScalar(a.s);
+    a.m.hand.quaternion.setFromUnitVectors(UP, ik.F.clone().sub(ik.K).normalize());
+    a.m.hand.userData.open(w.strike ? 1 - Math.sin(PI*w.strike.t) : 0.6);
+  }
+  return lift;
+}
+
+// ---- world
+let landSpecies = null;
+function makeLandSpecies(){
+  const defs = [
+    {role:'grazer', diet:'herb', size:[0.45,0.6], count:8, weapons:0, budget:90},
+    {role:'grazer', diet:'herb', size:[0.75,0.95], count:6, weapons:2, budget:140},
+    {role:'grazer', diet:'herb', size:[1.2,1.5], count:3, weapons:3, budget:190},
+    {role:'hunter', diet:'carn', size:[1.0,1.3], count:4, weapons:3, budget:180},
+  ];
+  return defs.map(d => { const data = randomCreature({diet:d.diet, weapons:d.weapons, budget:d.budget, legs:true}); return Object.assign({data, st:statsOf(data.parts)}, d); });
+}
+function buildLand(){
+  clearLand();
+  // terrain with vertex colors
+  const geo = new THREE.PlaneGeometry(320,320,150,150); geo.rotateX(-PI/2);
+  const pos = geo.attributes.position, cols = [], c = new THREE.Color();
+  for(let i=0;i<pos.count;i++){
+    const x = pos.getX(i), z = pos.getZ(i), h = landH(x,z); pos.setY(i, h);
+    if(h < WATER_Y + 0.5) c.setHex(0xd7c48c); else if(h > 3.6) c.setHex(0x8a8f7c); else c.setHSL(0.26 + Math.sin(x*0.2)*0.015, 0.42, 0.28 + h*0.02);
+    cols.push(c.r, c.g, c.b);
+  }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(cols,3)); geo.computeVertexNormals();
+  landWorld.add(mesh(geo, new THREE.MeshLambertMaterial({vertexColors:true})));
+  const water = mesh(new THREE.PlaneGeometry(320,320), new THREE.MeshStandardMaterial({color:0x3a8fc0, transparent:true, opacity:0.7, roughness:0.15}));
+  water.rotation.x = -PI/2; water.position.y = WATER_Y; landWorld.add(water);
+  // trees with fruit underneath
+  const trunkM = new THREE.MeshStandardMaterial({color:0x6e4b2e, roughness:0.9}), tg = new THREE.CylinderGeometry(0.28,0.42,3.2,8);
+  for(let i=0;i<80;i++){
+    const p = landPoint(10, LBOUND-8), h = landH(p.x,p.z);
+    const tr = mesh(tg, trunkM); tr.position.set(p.x, h+1.6, p.z); landWorld.add(tr);
+    const leaf = mesh(new THREE.IcosahedronGeometry(rand(1.8,2.6),1), new THREE.MeshStandardMaterial({color:new THREE.Color().setHSL(rand(0.22,0.33),0.5,rand(0.28,0.38)), flatShading:true, roughness:0.8}));
+    leaf.position.set(p.x, h+4.1, p.z); landWorld.add(leaf);
+    for(let k=0;k<3;k++){ const a = rand(0,2*PI), d = rand(1.3,2.6), fp = new V(p.x+Math.cos(a)*d, 0, p.z+Math.sin(a)*d); fp.y = groundAt(fp.x,fp.z) + 0.22;
+      const m = mesh(fruitGeo, fruitMat); m.position.copy(fp); landWorld.add(m); LD.food.push({m, pos:fp, type:'plant', alive:true, t:0}); }
+  }
+  const rockM = new THREE.MeshStandardMaterial({color:0x7d8079, flatShading:true, roughness:0.9});
+  for(let i=0;i<45;i++){ const p = landPoint(8, LBOUND), r = mesh(new THREE.DodecahedronGeometry(rand(0.4,1.4),0), rockM); r.position.set(p.x, landH(p.x,p.z), p.z); r.rotation.set(rand(0,3),rand(0,3),0); landWorld.add(r); }
+  // creatures
+  if(!landSpecies) landSpecies = makeLandSpecies();
+  for(const sp of landSpecies){ const home = landPoint(25, LBOUND-25); for(let i=0;i<sp.count;i++) LD.npcs.push(spawnLandNpc(sp, {home})); }
+  // player
+  bodyMesh.geometry.computeBoundingSphere(); LD.rP = bodyMesh.geometry.boundingSphere.radius*0.85;
+  LD.spawn = landPoint(0, 12); LD.pos.copy(LD.spawn); LD.vel.set(0,0,0); LD.vy = 0; LD.yaw = 0; LD.turn = 0;
+  cre.position.set(LD.pos.x, groundAt(LD.pos.x,LD.pos.z) + 2, LD.pos.z); cre.rotation.set(0,0,0);
+  LD.walker = makeWalker(cre); LD.H = LD.walker.H; LD.y = groundAt(LD.pos.x, LD.pos.z) + LD.H;
+  W.hp = 100; W.hurtT = 9; W.earned = 0; W.atkCd = 0; $('swimDna').textContent = 0;
+}
+function spawnLandNpc(sp, n){
+  if(n.root){ landWorld.remove(n.root); n.root.traverse(x => { if(x.geometry) x.geometry.dispose(); if(x.material) x.material.dispose(); }); }
+  if(n.walker) for(const l of [...n.walker.legs, ...n.walker.arms]) for(const k in l.m){ landWorld.remove(l.m[k]); }
+  const root = buildCreatureMesh(sp.data), sc = rand(sp.size[0], sp.size[1]);
+  root.scale.setScalar(sc); landWorld.add(root);
+  const home = n.home || landPoint(25, LBOUND-25), p = home.clone().add(new V(rand(-8,8),0,rand(-8,8)));
+  root.position.set(p.x, groundAt(p.x,p.z) + 2, p.z);
+  const walker = makeWalker(root);
+  const maxHp = 30*sc*sc + sp.st.atk*5;
+  Object.assign(n, {sp, root, walker, sc, home, pos:p, vel:new V(), yaw:rand(0,2*PI), r:root.userData.radius*sc, hp:maxHp, maxHp, cd:0, wt:0, wdir:new V(), flash:0, dead:false, respawn:0,
+    speed:(2.6 + sp.st.walk*0.75)*(sp.role==='hunter'?1.25:1), c:{t:0, ph:rand(0,10), turn:0, dt:0, swim:0, look:new V()}});
+  return n;
+}
+function clearLand(){
+  for(const o of landWorld.children.slice()){ landWorld.remove(o); }
+  LD.food = []; LD.npcs = [];
+  // bring back the editor pose of the player's legs
+  partsGroup.traverse(o => { if(o.userData.isLeg || o.userData.isArm) o.visible = true; });
+  LD.walker = null;
+}
+function startLand(){
+  if(swimming) stopSwim();
+  if(!C.parts.some(p => p.type==='leg')) toast('No legs yet: your creature will crawl. Add legs in the editor!');
+  swimming = true; mode = 'land'; setPlacing(null); selected = null; selBone = null; renderSel(); marker.visible = false; hideTip();
+  for(const id of ['top','left','right','hint']) $(id).classList.add('hidden');
+  $('swimUI').classList.remove('hidden');
+  $('playHint').textContent = 'W walks where the camera looks · Shift sprint · S back · A/D sidestep · Space jump · drag to look · scroll to zoom';
+  dish.visible = false; pool.visible = false; spineViz.visible = false;
+  scene.background.set(0x9cc9e6); scene.fog = new THREE.Fog(0x9cc9e6, 45, 170);
+  controls.enabled = false; cre.rotation.order = 'YXZ'; if(document.activeElement) document.activeElement.blur();
+  tp.yaw = 0; tp.pitch = 0.38; tp.dist = 8; tp.idle = 0;
+  clearEdLegs(); edDirty = true;
+  buildLand();
+  camera.position.copy(landCamTarget());
+}
+function landCamTarget(){
+  const cp = Math.cos(tp.pitch)*tp.dist, t = new V(LD.pos.x, LD.y + 0.6, LD.pos.z);
+  const c = new V(t.x - Math.sin(tp.yaw)*cp, t.y + Math.sin(tp.pitch)*tp.dist, t.z - Math.cos(tp.yaw)*cp);
+  c.y = Math.max(c.y, groundAt(c.x, c.z) + 0.8);
+  return c;
+}
+const angTo = (a, b) => ((b - a + PI) % (2*PI) + 2*PI) % (2*PI) - PI;
+function updateLand(dt){
+  const {s} = calcStats(), mst = statsOf(C.parts), w = LD.walker, hasLegs = w.legs.length > 0;
+  let maxSp = hasLegs ? 4 + s.Walk*0.9 + s.Agility*0.25 : 1.4;
+  if(keys.shift && hasLegs) maxSp *= 1.6; // sprint
+  const ground = groundAt(LD.pos.x, LD.pos.z);
+  if(landH(LD.pos.x, LD.pos.z) < WATER_Y) maxSp *= 0.55;
+  // movement relative to the camera (horizontal)
+  const f = (keys.w||keys.arrowup?1:0) - (keys.s||keys.arrowdown?1:0), r = (keys.d||keys.arrowright?1:0) - (keys.a||keys.arrowleft?1:0);
+  const cf = new V(Math.sin(tp.yaw),0,Math.cos(tp.yaw)), cr = new V(-Math.cos(tp.yaw),0,Math.sin(tp.yaw));
+  const mv = cf.multiplyScalar(f).addScaledVector(cr, r), want = mv.lengthSq() > 1e-4;
+  if(want){
+    mv.normalize();
+    const step = clamp(angTo(LD.yaw, Math.atan2(mv.x, mv.z)), -(3 + s.Agility*0.3)*dt, (3 + s.Agility*0.3)*dt);
+    LD.yaw += step; LD.turn += (step/Math.max(dt,1e-3) - LD.turn)*(1 - Math.exp(-6*dt));
+  } else LD.turn *= Math.exp(-6*dt);
+  LD.vel.lerp(mv.multiplyScalar(want ? maxSp : 0), 1 - Math.exp(-6*dt));
+  LD.pos.addScaledVector(LD.vel, dt);
+  LD.pos.x = clamp(LD.pos.x, -LBOUND, LBOUND); LD.pos.z = clamp(LD.pos.z, -LBOUND, LBOUND);
+  // jump + gravity
+  const g2 = groundAt(LD.pos.x, LD.pos.z) + LD.H;
+  if(keys[' '] && LD.grounded){ LD.vy = 6.5; LD.grounded = false; SFX.jump(); }
+  const glide = statsOf(C.parts).glide;
+  LD.vy -= 20*dt;
+  if(glide && !LD.grounded && keys[' '] && LD.vy < -1.5){ LD.vy = Math.max(LD.vy, -1.5 - 1/glide); LD.gliding = true; } else LD.gliding = false;
+  LD.y += LD.vy*dt;
+  if(LD.y <= g2){ LD.y = g2; LD.vy = 0; LD.grounded = true; } else if(LD.y > g2 + 0.05) LD.grounded = false;
+  // body follows the slope and bobs with the steps
+  const fx = Math.sin(LD.yaw), fz = Math.cos(LD.yaw), slope = groundAt(LD.pos.x + fx, LD.pos.z + fz) - groundAt(LD.pos.x - fx, LD.pos.z - fz);
+  const sp = Math.min(1, Math.hypot(LD.vel.x, LD.vel.z)/maxSp);
+  cre.position.set(LD.pos.x, LD.y, LD.pos.z);
+  cre.rotation.set(-Math.atan2(slope, 2)*0.7, LD.yaw, -LD.turn*0.04);
+  const lift = updateWalker(w, LD.vel, dt, !LD.grounded, true);
+  cre.position.y += hasLegs ? lift*0.03*sp - 0.02 : Math.sin(time*6)*0.03*sp;
+  // camera
+  tp.idle += dt;
+  if(!tp.drag && tp.idle > 0.8 && sp > 0.2 && f >= 0) tp.yaw += angTo(tp.yaw, LD.yaw)*(1 - Math.exp(-1.4*dt*sp));
+  camera.position.lerp(landCamTarget(), 1 - Math.exp(-6*dt));
+  camera.lookAt(LD.pos.x + fx*0.8*sp, LD.y + 0.4, LD.pos.z + fz*0.8*sp);
+  updateLandLife(dt, mst, s);
+  return sp;
+}
+function updateLandLife(dt, mst, s){
+  const P = LD.pos, rP = LD.rP;
+  W.warnT -= dt; W.atkCd = (W.atkCd||0) - dt;
+  for(const f of LD.food){
+    if(!f.alive){ f.t -= dt; if(f.t <= 0 && f.type==='plant'){ f.alive = true; f.m.visible = true; } continue; }
+    if(f.type==='meat'){ f.t -= dt; if(f.t < -60){ f.alive = false; f.m.visible = false; continue; } }
+    if(Math.hypot(f.pos.x-P.x, f.pos.z-P.z) < rP + 0.4 && Math.abs(f.pos.y - LD.y) < LD.H + 1.2){
+      const ok = f.type==='plant' ? mst.herb : mst.carn;
+      if(!ok){ if(W.warnT <= 0){ toast(f.type==='plant' ? 'You need a filter mouth to eat fruit' : 'You need a jaw, proboscis or sucker to eat meat'); W.warnT = 4; SFX.nope(); } continue; }
+      f.alive = false; f.m.visible = false; f.t = 25;
+      earn(f.type==='plant' ? 4 : 6); W.hp = Math.min(100, W.hp + 8);
+      if(f.type==='plant') SFX.eatPlant(); else SFX.eatMeat();
+    }
+  }
+  LD.food = LD.food.filter(f => f.alive || f.type==='plant' || (landWorld.remove(f.m), false));
+  for(const n of LD.npcs){
+    if(n.dead){ n.respawn -= dt; if(n.respawn <= 0) spawnLandNpc(n.sp, n); continue; }
+    n.cd -= dt; n.wt -= dt;
+    const toP = new V(P.x - n.pos.x, 0, P.z - n.pos.z), d = toP.length();
+    let dir = null, spd = n.speed;
+    if(n.sp.role==='hunter' && d < 16 && n.r > rP*0.75) dir = toP.normalize();
+    else if(n.sp.role==='grazer' && d < 10 && mst.carn && rP > n.r*0.9){ dir = toP.normalize().negate(); spd *= 1.15; }
+    else if(n.sp.role==='grazer'){
+      let best = null, bd = 12;
+      for(const f of LD.food) if(f.alive && f.type==='plant'){ const fd = Math.hypot(f.pos.x-n.pos.x, f.pos.z-n.pos.z); if(fd < bd){ bd = fd; best = f; } }
+      if(best){ dir = new V(best.pos.x-n.pos.x, 0, best.pos.z-n.pos.z).normalize(); spd *= 0.55; if(bd < n.r + 0.3){ best.alive = false; best.m.visible = false; best.t = 25; } }
+    }
+    if(!dir){
+      if(n.wt <= 0){ const home = n.home.clone().sub(n.pos); home.y = 0;
+        n.wdir = home.length() > 20 ? home.normalize() : (Math.random() < 0.35 ? new V() : new V(rand(-1,1),0,rand(-1,1)).normalize()); n.wt = rand(2,5); }
+      dir = n.wdir; spd *= 0.4;
+    }
+    n.vel.lerp(dir.clone().multiplyScalar(spd), 1 - Math.exp(-4*dt));
+    n.pos.addScaledVector(n.vel, dt); n.pos.x = clamp(n.pos.x,-LBOUND,LBOUND); n.pos.z = clamp(n.pos.z,-LBOUND,LBOUND);
+    const v = Math.hypot(n.vel.x, n.vel.z);
+    if(v > 0.15) n.yaw += angTo(n.yaw, Math.atan2(n.vel.x, n.vel.z))*(1 - Math.exp(-6*dt));
+    // contact with the player
+    const rr = rP + n.r;
+    if(d < rr){
+      const push = new V(n.pos.x-P.x, 0, n.pos.z-P.z); if(push.lengthSq() < 1e-6) push.set(1,0,0); push.normalize();
+      const ov = rr - d; n.pos.addScaledVector(push, ov*0.6); P.addScaledVector(push, -ov*0.4);
+      if(mst.carn && n.r < rP*0.45){ landKill(n, true); continue; }
+      if(mst.drain){ const dr = 9*mst.drain*(rP/n.r)*dt; n.hp -= dr; W.hp = Math.min(100, W.hp + dr*0.7); n.flash = 0.1;
+        W.slurpT = (W.slurpT||0) - dt; if(W.slurpT <= 0){ SFX.slurp(); W.slurpT = 0.45; } if(n.hp <= 0){ landKill(n, false); continue; } }
+      if(W.atkCd <= 0){ const dmg = (s.Attack*5 + (mst.carn?6:0))*(rP/n.r); if(dmg > 0){ strikeAt(LD.walker, new V(n.pos.x, groundAt(n.pos.x,n.pos.z) + n.walker.H, n.pos.z)); n.hp -= dmg; n.flash = 0.2; W.atkCd = 0.6; if(n.hp <= 0){ landKill(n, false); continue; } SFX.hit(); } }
+      if(n.cd <= 0){ const dmg = n.sp.role==='hunter' ? (6 + n.sp.st.atk*3)*(n.r/rP) : n.sp.st.atk*1.5; if(dmg > 0){ strikeAt(n.walker, new V(P.x, LD.y, P.z)); hurt(dmg); n.cd = 1; } }
+    }
+    const gy = groundAt(n.pos.x, n.pos.z) + n.walker.H;
+    n.root.position.set(n.pos.x, gy, n.pos.z); n.root.rotation.set(0, n.yaw, 0);
+    const lift = updateWalker(n.walker, n.vel, dt, false, false);
+    n.root.position.y += lift*0.03 - 0.02;
+    const c = n.c; c.t = time; c.dt = dt; c.land = true; c.air = false; c.swim = Math.min(1, v/n.speed); c.ph += dt*(1 + c.swim*1.3); c.look.set(P.x, LD.y, P.z);
+    n.root.traverse(o => { if(o.userData.anim) o.userData.anim(c); });
+    n.flash -= dt; const on = n.flash > 0;
+    for(const m of n.root.userData.mats) if(m.emissive && !m.userData.glow) m.emissive.setHex(on ? 0x8a1010 : 0x000000);
+  }
+  W.hurtT += dt; if(W.hurtT > 3) W.hp = Math.min(100, W.hp + 4*dt);
+  if(W.hp <= 0){
+    const lost = Math.min(W.earned, 15); W.earned -= lost; C.earned = Math.max(0, (C.earned||0) - lost); $('swimDna').textContent = W.earned; persist();
+    W.hp = 100; LD.pos.copy(LD.spawn); LD.vel.set(0,0,0); LD.y = groundAt(LD.pos.x, LD.pos.z) + LD.H + 1; SFX.death();
+    toast(lost ? `You were eaten! Lost ${lost} DNA` : 'You were eaten!');
+  }
+  $('swimHp').style.width = Math.max(0, W.hp) + '%';
+}
+function landKill(n, engulfed){
+  n.dead = true; n.respawn = 25; n.root.visible = false;
+  for(const l of [...n.walker.legs, ...n.walker.arms]) for(const k in l.m) l.m[k].visible = false;
+  if(engulfed){ SFX.gulp(); earn(8); }
+  else {
+    SFX.kill(); earn(5);
+    for(let i=0;i<ri(2,3);i++){ const p = n.pos.clone().add(new V(rand(-0.9,0.9),0,rand(-0.9,0.9))); p.y = groundAt(p.x,p.z) + 0.2;
+      const m = mesh(meatGeo, meatMat); m.position.copy(p); landWorld.add(m); LD.food.push({m, pos:p, type:'meat', alive:true, t:0}); }
+  }
+}
+
+// ---------- loop ----------
+const clock = new THREE.Clock(); let time = 0;
+const ctx = {t:0, ph:0, turn:0, dt:0, swim:0, land:false, air:false, look:new V()};
+function loop(){
+  requestAnimationFrame(loop);
+  const dt = Math.min(clock.getDelta(), 0.05); time += dt;
+  ctx.t = time; ctx.dt = dt;
+  ctx.ph += dt*(1 + ctx.swim*1.3);
+  ctx.land = swimming && mode==='land'; ctx.air = ctx.land && !LD.grounded;
+  if(swimming && mode==='land'){ ctx.swim = updateLand(dt); ctx.turn = LD.turn; ctx.look.copy(ray.ray.origin).addScaledVector(ray.ray.direction, camera.position.distanceTo(cre.position)); }
+  else if(swimming){ ctx.swim = updateSwim(dt); updateWorld(dt); SFX.ambUpdate(ctx.swim, dt); cre.position.copy(sw.pos); ctx.turn = sw.turn; ctx.look.copy(ray.ray.origin).addScaledVector(ray.ray.direction, camera.position.distanceTo(cre.position)); }
+  else {
+    controls.update(); ctx.swim = 0; ctx.turn = 0;
+    if(edDirty && !(drag && drag.off)) rebuildEdLegs();
+    if(edWalker) updateWalker(edWalker, new V(), dt, false, false);
+    ctx.look.copy(ray.ray.origin).addScaledVector(ray.ray.direction, camera.position.length()*0.8);
+    cre.rotation.z = Math.sin(time*1.2)*0.03; cre.position.y = Math.sin(time*1.4)*0.06;
+  }
+  // bones fade in only while the cursor is over the body (or a bone is being dragged)
+  const wantBones = $('showBones').checked && !swimming && !placing && (overBody || (drag && (drag.bone!=null || drag.arrow!=null)));
+  boneFade += ((wantBones?1:0) - boneFade) * (1 - Math.exp(-12*dt));
+  spineViz.visible = boneFade > 0.02;
+  if(spineViz.visible) for(const o of spineViz.children) if(o.material) o.material.opacity = o.material.userData.base * boneFade;
+  updateJointViz();
+  midGuide.visible = snapOn && !swimming && (!!placing || !!(drag && drag.id!=null && !drag.off));
+  if(!placing && !drag) snapOn = snapWas = false;
+  const br = 1 + Math.sin(time*2.2)*0.015; bodyGroup.scale.set(br, 1/br, br);
+  partsGroup.traverse(o => { if(o.userData.anim) o.userData.anim(ctx); });
+  const p = C.parts.find(x => x.id===selected);
+  if(p && !swimming && !(drag && drag.off)){ const g = inst.get(p.id).main; marker.visible = true; marker.position.copy(g.position); marker.quaternion.copy(g.quaternion).multiply(new THREE.Quaternion().setFromAxisAngle(new V(1,0,0), PI/2)); marker.scale.setScalar(p.s); }
+  else marker.visible = false;
+  R.render(scene, camera);
+}
+ray.setFromCamera(ndc, camera);
+setHint(); rebuildAll(true); openMenu(); loop();
+}
+</script>
+</body>
+</html>
